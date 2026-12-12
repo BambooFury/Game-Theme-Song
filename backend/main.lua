@@ -347,6 +347,14 @@ local function read_file(path)
     return data
 end
 
+local function write_file(path, data)
+    local f = io.open(path, "wb")
+    if not f then return false end
+    f:write(data)
+    f:close()
+    return true
+end
+
 local function copy_file(src, dst)
     local f = io.open(src, "rb")
     if not f then return false end
@@ -354,14 +362,6 @@ local function copy_file(src, dst)
     f:close()
     if not data then return false end
     return write_file(dst, data)
-end
-
-local function write_file(path, data)
-    local f = io.open(path, "wb")
-    if not f then return false end
-    f:write(data)
-    f:close()
-    return true
 end
 
 local function write_file_atomic(path, data)
@@ -373,6 +373,14 @@ local function write_file_atomic(path, data)
         return write_file(path, data)
     end
     return true
+end
+
+local function file_size(path)
+    local f = io.open(path, "rb")
+    if not f then return 0 end
+    local size = f:seek("end") or 0
+    f:close()
+    return size
 end
 
 local function merge_defaults(target, defaults)
@@ -1860,14 +1868,6 @@ function set_setting(key, value)
     return json.encode({ ok = true })
 end
 
-local function file_size(path)
-    local f = io.open(path, "rb")
-    if not f then return 0 end
-    local size = f:seek("end") or 0
-    f:close()
-    return size
-end
-
 local function audio_dir_sizes()
     local sizes = {}
     if fs and fs.list then
@@ -1994,7 +1994,7 @@ local function on_load()
     end
     write_file(BOOT_MARKER, tostring(prev_boot + 1))
     load_state()
-    restore_custom_backup()
+    pcall(restore_custom_backup)
     local prev = read_file(RESOLVE_MARKER)
     if prev and prev ~= "" then
         cache[prev] = nil
