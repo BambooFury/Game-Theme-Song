@@ -770,9 +770,14 @@ export function stopFocusWatch() {
 	pausedByBlur = false;
 }
 
-export function resetPlayback() {
-  currentAppId = null;
-  lastDetectedAppId = null;
+export function forgetCurrent(): void {
+  ++activeSeq;
+  stopAudio(0);
+  currentTitle = null;
+  currentUrl = null;
+  rerollExclude = [];
+  pendingConfirmAppId = null;
+  setPlaybackMode('off');
 }
 
 export async function reapplyForApp(appId: number) {
