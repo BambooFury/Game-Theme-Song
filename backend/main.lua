@@ -2269,21 +2269,43 @@ local MUSIC_BUTTON_PATCH = {
     },
 }
 
+local function sweep_orphans()
+    if not (fs and fs.list and fs.remove) then return 0 end
+    local entries = fs.list(AUDIO_DIR)
+    if type(entries) ~= "table" then return 0 end
+    local kept = {}
+    for _, entry in pairs(cache) do
+        if type(entry) == "table" and type(entry.file) == "string" then kept[entry.file] = true end
+    end
+    local removed = 0
+    for _, e in ipairs(entries) do
+        local name = tostring(e.name or "")
+        if e.is_file and not kept[name] and (name:match("^%d+%.%w+$") or name:match("^%d+_b%.%w+$")) then
+            pcall(fs.remove, join(AUDIO_DIR, name))
+            removed = removed + 1
+        end
+    end
+    return removed
+end
+
 local function run_boot()
     pcall(migrate_all_data)
     local prev_boot = tonumber(read_file(BOOT_MARKER) or "") or 0
     if prev_boot >= 1 then
-        pcall(os.remove, CACHE_FILE)
         pcall(os.remove, RESOLVE_MARKER)
         if prev_boot >= 2 then
             local cdata = read_file(CUSTOM_FILE)
             if cdata and cdata ~= "" then write_file(CUSTOM_FILE .. ".bak", cdata) end
         end
-        pcall(function() logger:warn("previous boot did not finish (attempt " .. prev_boot .. "); reset cache") end)
+        pcall(function() logger:warn("previous boot did not finish (attempt " .. prev_boot .. ")") end)
     end
     write_file(BOOT_MARKER, tostring(prev_boot + 1))
     load_state()
     pcall(restore_custom_backup)
+    local ok_sweep, removed = pcall(sweep_orphans)
+    if ok_sweep and (tonumber(removed) or 0) > 0 then
+        pcall(function() logger:warn("removed " .. tostring(removed) .. " orphaned track file(s)") end)
+    end
     local prev = read_file(RESOLVE_MARKER)
     if prev and prev ~= "" then
         cache[prev] = nil
