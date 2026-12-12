@@ -1,9 +1,5 @@
 import { ffi } from 'millennium';
 
-// Bridge to the Lua backend. Each backend function is annotated with ---@ffi
-// in backend/main.lua and is called with positional arguments. Every function
-// returns the backend's JSON payload as a string; callers parse it.
-
 export const getThemeAudio = ffi<[number | string, string, boolean], string>('get_theme_audio');
 export const rerollTheme = ffi<[number | string, string, boolean, string], string>('reroll_theme');
 export const invalidateAudio = ffi<[number | string], string>('invalidate_audio');
@@ -25,7 +21,6 @@ export const setFallbackChunk = ffi<[string], string>('set_fallback_chunk');
 export const setFallbackFinish = ffi<[string], string>('set_fallback_finish');
 export const clearFallbackMusic = ffi<[], string>('clear_fallback_music');
 export const exportCollection = ffi<[], string>('export_collection');
-export const importCollection = ffi<[], string>('import_collection');
 export const importDataBegin = ffi<[], string>('import_data_begin');
 export const importDataChunk = ffi<[string], string>('import_data_chunk');
 export const importDataFinish = ffi<[], string>('import_data_finish');

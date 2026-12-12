@@ -238,7 +238,6 @@ let currentGameName: string | null = null;
 let currentTitle: string | null = null;
 let currentUrl: string | null = null;
 let rerollExclude: string[] = [];
-let pendingAppId: number | null
 
 const BUSY_RETRY_MS = 1500;
 const BUSY_RETRY_LIMIT = 40;
@@ -524,10 +523,6 @@ async function playForApp(appId: number) {
     if (ignoredSet.has(appId)) return;
     if (shouldSuppressPlayback(appId)) return;
     if (currentAppId === appId && audioEl && !audioEl.paused) return;
-    if (pendingAppId != null && pendingAppId !== appId) {
-      void invalidateAudio(pendingAppId);
-      pendingAppId = null;
-    }
     currentAppId = appId;
     mySeq = ++activeSeq;
     const getSeq = () => activeSeq;
@@ -629,7 +624,6 @@ function pollOnce() {
     discardPending(finalId);
     stopAudio();
     if (finalId === null) {
-      if (pendingAppId != null) { void invalidateAudio(pendingAppId); pendingAppId = null; }
       currentAppId = null;
       setPlaybackMode('off');
     }

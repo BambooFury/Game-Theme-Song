@@ -108,6 +108,7 @@ local cache = {}
 local settings = {}
 local custom = {}
 local app_names = {}
+local ignored = {}
 
 local MAX_JSON_BYTES = 1 * 1024 * 1024
 local MAX_JSON_DEPTH = 32
@@ -408,9 +409,9 @@ local function load_state()
     end)
     if not ok_u or type(custom) ~= "table" then custom = {}; pcall(os.remove, CUSTOM_FILE) end
     local ok_i = pcall(function()
-    ignored = scrub_state(safe_decode(read_file(IGNORE_FILE)) or {})
-end)
-if not ok_i or type(ignored) ~= "table" then ignored = {}; pcall(os.remove, IGNORE_FILE) end
+        ignored = scrub_state(safe_decode(read_file(IGNORE_FILE)) or {})
+    end)
+    if not ok_i or type(ignored) ~= "table" then ignored = {}; pcall(os.remove, IGNORE_FILE) end
 
 local ok_n = pcall(function()
     app_names = scrub_state(safe_decode(read_file(NAMES_FILE)) or {})
@@ -2125,16 +2126,6 @@ local function restore_collection_from(path)
     return json.encode({ ok = true, files = restored })
 end
 
----@ffi
----Import a collection file previously written into the backup folder.
----@return string JSON { ok, files }
-function import_collection()
-    return run_io("import_collection", function()
-        if not fs then return json.encode({ ok = false, error = "fs_unsupported" }) end
-        return restore_collection_from(join(CUSTOM_BACKUP_DIR, COLLECTION_NAME))
-    end)
-end
-
 local import_sessions = {}
 
 ---@ffi
@@ -2335,10 +2326,6 @@ local function run_boot()
     local prev_boot = tonumber(read_file(BOOT_MARKER) or "") or 0
     if prev_boot >= 1 then
         pcall(os.remove, RESOLVE_MARKER)
-        if prev_boot >= 2 then
-            local cdata = read_file(CUSTOM_FILE)
-            if cdata and cdata ~= "" then write_file(CUSTOM_FILE .. ".bak", cdata) end
-        end
         pcall(function() logger:warn("previous boot did not finish (attempt " .. prev_boot .. ")") end)
     end
     write_file(BOOT_MARKER, tostring(prev_boot + 1))
