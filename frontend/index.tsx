@@ -13,7 +13,7 @@ const SettingsContent: React.FC = () => (
 	<ButtonItem
 		layout="below"
 		label={t('Open Game Theme Song')}
-		description={t('Opens the music popup - the note button does not show on this platform.')}
+		description={t('Opens the music player and its settings.')}
 		onClick={() => openManagerPopup('main')}
 	>
 		{t('Open')}

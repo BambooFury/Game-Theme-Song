@@ -111,7 +111,7 @@
   "The plugin uses your Steam language.": "Плагин использует язык вашего Steam.",
   "The plugin interface stays in English.": "Интерфейс плагина остаётся английским.",
   "Open Game Theme Song": "Открыть Game Theme Song",
-  "Opens the music popup - the note button does not show on this platform.": "Открывает окно музыки — на этой платформе кнопка с нотой не отображается.",
   "Open": "Открыть",
-  "Invalid collection file.": "Некорректный файл коллекции."
+  "Invalid collection file.": "Некорректный файл коллекции.",
+  "Opens the music player and its settings.": "Открывает музыкальный плеер и его настройки."
 }

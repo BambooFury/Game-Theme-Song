@@ -106,5 +106,6 @@
   "Game Theme Song — music for this game": "Game Theme Song — 该游戏的音乐",
   "Interface language": "界面语言",
   "The plugin uses your Steam language.": "插件使用你的 Steam 语言。",
-  "The plugin interface stays in English.": "插件界面保持英文。"
+  "The plugin interface stays in English.": "插件界面保持英文。",
+  "Opens the music player and its settings.": "打开音乐播放器及其设置。"
 }

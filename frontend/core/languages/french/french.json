@@ -106,5 +106,6 @@
   "Game Theme Song — music for this game": "Game Theme Song — musique de ce jeu",
   "Interface language": "Langue de l'interface",
   "The plugin uses your Steam language.": "Le plugin utilise la langue de votre Steam.",
-  "The plugin interface stays in English.": "L'interface du plugin reste en anglais."
+  "The plugin interface stays in English.": "L'interface du plugin reste en anglais.",
+  "Opens the music player and its settings.": "Ouvre le lecteur musical et ses paramètres."
 }
