@@ -79,6 +79,7 @@ local CONFIG_FILE = join(DATA_DIR, "settings.json")
 local CUSTOM_FILE = join(DATA_DIR, "custom.json")
 local IGNORE_FILE = join(DATA_DIR, "ignored.json")
 local RESOLVE_MARKER = join(DATA_DIR, "resolve.lock")
+local NAMES_FILE = join(DATA_DIR, "names.json")
 local BOOT_MARKER = join(DATA_DIR, "boot.lock")
 local AUDIO_DIR = join(norm_path(millennium.steam_path()), "steamui", "game_theme_song")
 local CUSTOM_BACKUP_DIR = norm_path(join(norm_path(millennium.steam_path()), "millennium", "game-theme-song-custom"))
@@ -106,6 +107,7 @@ local DEFAULT_SETTINGS = {
 local cache = {}
 local settings = {}
 local custom = {}
+local app_names = {}
 
 local MAX_JSON_BYTES = 1 * 1024 * 1024
 local MAX_JSON_DEPTH = 32
@@ -410,7 +412,12 @@ local function load_state()
 end)
 if not ok_i or type(ignored) ~= "table" then ignored = {}; pcall(os.remove, IGNORE_FILE) end
 
-    local ok_s = pcall(function()
+local ok_n = pcall(function()
+    app_names = scrub_state(safe_decode(read_file(NAMES_FILE)) or {})
+end)
+if not ok_n or type(app_names) ~= "table" then app_names = {}; pcall(os.remove, NAMES_FILE) end
+
+local ok_s = pcall(function()
         local loaded = safe_decode(read_file(CONFIG_FILE)) or {}
         if type(loaded) ~= "table" then loaded = {} end
         if (loaded.config_version or 0) < 14 then
@@ -438,6 +445,9 @@ local function save_custom()
 end
 local function save_ignored()
     local s = safe_encode(ignored); if s then write_file_atomic(IGNORE_FILE, s) end
+end
+local function save_app_names()
+    local s = safe_encode(app_names); if s then write_file_atomic(NAMES_FILE, s) end
 end
 
 local function cleanup_legacy_worker()
@@ -525,8 +535,25 @@ local function http_available()
     return http ~= nil and http.request ~= nil
 end
 
+local latin_fold = {}
+do
+    local groups = {
+        { 128, 133, "a" }, { 134, 134, "ae" }, { 135, 135, "c" }, { 136, 139, "e" }, { 140, 143, "i" },
+        { 145, 145, "n" }, { 146, 150, "o" }, { 152, 152, "o" }, { 153, 156, "u" }, { 157, 157, "y" }, { 159, 159, "ss" },
+        { 160, 165, "a" }, { 166, 166, "ae" }, { 167, 167, "c" }, { 168, 171, "e" }, { 172, 175, "i" },
+        { 177, 177, "n" }, { 178, 182, "o" }, { 184, 184, "o" }, { 185, 188, "u" }, { 189, 189, "y" }, { 191, 191, "y" },
+    }
+    for _, g in ipairs(groups) do
+        for b = g[1], g[2] do latin_fold[string.char(195, b)] = g[3] end
+    end
+end
+
+local function fold_latin(text)
+    return (tostring(text):gsub("\195[\128-\191]", latin_fold))
+end
+
 local function norm_words(text)
-    local t = tostring(text):lower():gsub("[^%w]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    local t = fold_latin(text):lower():gsub("[^%w]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
     return " " .. t .. " "
 end
 
@@ -547,6 +574,14 @@ local function clean_game_name(name)
     s = s:gsub("[%s:%-]+$", "")
     s = s:gsub("%s+", " "):gsub("^%s+", "")
     return s
+end
+
+local function needs_english_name(name)
+    local s = fold_latin(clean_game_name(name))
+    s = s:gsub("\194[\128-\191]", ""):gsub("\226[\128-\131][\128-\191]", "")
+    if s:find("[\128-\255]") then return true end
+    local _, letters = s:gsub("%a", "")
+    return letters < 4
 end
 
 local function name_variants(game_name)
@@ -1342,6 +1377,43 @@ local function sc_resolve(game_name, key, exclude_set, dl_base)
     return nil, "sc_no_good_match"
 end
 
+local NAMES_RETRY_TTL = 600
+
+local function fetch_english_name(key)
+    if not http_available() then return nil, "http_module_missing" end
+    local url = "https://store.steampowered.com/api/appdetails?appids=" .. url_encode(key) .. "&l=english&filters=basic"
+    local resp, err = http.request(url, { method = "GET", timeout = 10, user_agent = BROWSER_UA, headers = { ["accept-language"] = "en-US,en;q=0.9" } })
+    if not resp or resp.status ~= 200 or not resp.body then
+        return nil, "store_failed_" .. tostring(err or (resp and resp.status) or "no_response")
+    end
+    local data = safe_decode(cap_body(resp.body))
+    local item = type(data) == "table" and data[key] or nil
+    local detail = type(item) == "table" and item.data or nil
+    if type(detail) ~= "table" then return nil, "store_no_data" end
+    if detail.steam_appid ~= nil and tostring(detail.steam_appid) ~= key then return nil, "store_appid_mismatch" end
+    local name = type(detail.name) == "string" and sanitize_text(detail.name, 120) or ""
+    if name == "" or needs_english_name(name) then return nil, "store_unusable_name" end
+    return name, nil
+end
+
+local function search_name_for(key, game_name)
+    if not needs_english_name(game_name) then return game_name end
+    local entry = app_names[key]
+    if type(entry) == "table" then
+        if type(entry.name) == "string" and entry.name ~= "" then return entry.name end
+        if (os.time() - (tonumber(entry.ts) or 0)) < NAMES_RETRY_TTL then return game_name end
+    end
+    local name, err = fetch_english_name(key)
+    if name then
+        app_names[key] = { name = name, ts = os.time() }
+    else
+        app_names[key] = { ts = os.time() }
+        logger:warn("english name lookup failed for " .. tostring(key) .. ": " .. tostring(err))
+    end
+    save_app_names()
+    return name or game_name
+end
+
 local resolve_busy = false
 local io_busy = false
 local custom_list_cache = nil
@@ -1436,8 +1508,9 @@ end
             target_slot = (entry and entry.slot == "b") and "a" or "b"
         end
         local dl_base = target_slot == "b" and (key .. "_b") or key
-        local variants = name_variants(game_name)
-        local ok_stage, r = pcall(local_resolve, game_name, key, exclude_set, dl_base)
+        local search_name = search_name_for(key, game_name)
+        local variants = name_variants(search_name)
+        local ok_stage, r = pcall(local_resolve, search_name, key, exclude_set, dl_base)
         if not ok_stage then r = nil end
         local kh_err
         if not (r and r.file) then
@@ -1449,7 +1522,7 @@ end
         end
         local ia_err
         if not (r and r.file) then
-            ok_stage, r, ia_err = pcall(ia_resolve, game_name, key, exclude_set, dl_base)
+            ok_stage, r, ia_err = pcall(ia_resolve, search_name, key, exclude_set, dl_base)
             if not ok_stage then r = nil end
         end
         if not (r and r.file) then
