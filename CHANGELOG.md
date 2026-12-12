@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.4.1](https://github.com/BambooFury/Game-Theme-Song/compare/v2.4.0...v2.4.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* correct the description of the plugin's settings entry ([52c5032](https://github.com/BambooFury/Game-Theme-Song/commit/52c503208897c8c5a9e107bc1b2f80e00bd76c71))
+* declare write_file and file_size before first use ([3ec6790](https://github.com/BambooFury/Game-Theme-Song/commit/3ec6790e2ef61eb0b5a55a99602593d84f9d56c6))
+* download SoundCloud tracks that are only served as HLS ([2a899da](https://github.com/BambooFury/Game-Theme-Song/commit/2a899da7616723fef443ab5495d1377ab024801d))
+* free memory left behind by interrupted uploads and imports ([380d1d4](https://github.com/BambooFury/Game-Theme-Song/commit/380d1d474c26c709abd3bc72030120cab6513fda))
+* handle a missing Steam dialog module instead of crashing the window ([60e4d8f](https://github.com/BambooFury/Game-Theme-Song/commit/60e4d8f14dd5cf417b2c5905b2ecf3fef955faa7))
+* keep plugin boot alive when startup steps fail ([cc969e2](https://github.com/BambooFury/Game-Theme-Song/commit/cc969e22564d551182e83c49af6fe1cbbed03546))
+* keep the track list after an unclean exit and remove orphaned files ([87e1648](https://github.com/BambooFury/Game-Theme-Song/commit/87e164819c404d9a8d4ab379b17e8752188c4ecf))
+* keep waiting while another game's theme is still downloading ([fdfa8bc](https://github.com/BambooFury/Game-Theme-Song/commit/fdfa8bc4589162d3134c242737ec5359085c9dd1))
+* make the frontend type-check pass ([603cad7](https://github.com/BambooFury/Game-Theme-Song/commit/603cad78d4d9b1dceec4c40bc58e994db43a9870))
+* prefer the game's own theme over sequels, spin-offs and remixes ([a1da742](https://github.com/BambooFury/Game-Theme-Song/commit/a1da742a6309882ee8500233e707e466109e5779))
+* remove leftover code that nothing uses anymore ([9c4153f](https://github.com/BambooFury/Game-Theme-Song/commit/9c4153f87c4f904166a1f52051a475d0ea90bb31))
+* remove stylesheets that never reached the plugin window ([d84b900](https://github.com/BambooFury/Game-Theme-Song/commit/d84b90081639c3d0f62b5d4f60ae09048825b721))
+* removing a downloaded track no longer downloads it again ([7eaa4d2](https://github.com/BambooFury/Game-Theme-Song/commit/7eaa4d219967727da9112ae457d6b12dbb87d405))
+* report why the SoundCloud request failed ([d60bb12](https://github.com/BambooFury/Game-Theme-Song/commit/d60bb129ab5bb481bf7d821f5eb62f6ade31109b))
+* retry a failed search after minutes instead of hours ([c59795b](https://github.com/BambooFury/Game-Theme-Song/commit/c59795b08e1bc8f3705b8b24a59b691b5af083a0))
+* search by English title when the game name is not Latin ([fc14992](https://github.com/BambooFury/Game-Theme-Song/commit/fc1499268d9ff01663c5bbba5ab85e99e2764f24))
+* show an error when the default song cannot be set ([ef17ddc](https://github.com/BambooFury/Game-Theme-Song/commit/ef17ddc47fbbb51fb7ba3e1c637f8ca94b3aefde))
+* stop injecting an unused overlay into the Steam library ([0f6f9cb](https://github.com/BambooFury/Game-Theme-Song/commit/0f6f9cb646427ef89f1677bdf44a0c91853c070a))
+* stop rewriting the settings file on every slider step ([55b8ceb](https://github.com/BambooFury/Game-Theme-Song/commit/55b8ceb7e1a641e1c77023ddb8fc4cf28ac29bfd))
+* translate the remaining interface strings ([57a7eaf](https://github.com/BambooFury/Game-Theme-Song/commit/57a7eafcf186d76cf276fd7f777ed4ec2a11d974))
+* use the full game title when searching by a series or subtitle name ([ae3aa46](https://github.com/BambooFury/Game-Theme-Song/commit/ae3aa463adc796c9aa57c4b54e0aef8c708dd06e))
+
 ## [2.4.0](https://github.com/BambooFury/Game-Theme-Song/compare/v2.3.1...v2.4.0) (2026-11-07)
 
 
