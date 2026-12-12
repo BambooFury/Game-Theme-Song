@@ -113,5 +113,6 @@
   "Open Game Theme Song": "Открыть Game Theme Song",
   "Open": "Открыть",
   "Invalid collection file.": "Некорректный файл коллекции.",
-  "Opens the music player and its settings.": "Открывает музыкальный плеер и его настройки."
+  "Opens the music player and its settings.": "Открывает музыкальный плеер и его настройки.",
+  "Import failed.": "Ошибка импорта."
 }

@@ -107,5 +107,12 @@
   "Interface language": "界面语言",
   "The plugin uses your Steam language.": "插件使用你的 Steam 语言。",
   "The plugin interface stays in English.": "插件界面保持英文。",
-  "Opens the music player and its settings.": "打开音乐播放器及其设置。"
+  "Opens the music player and its settings.": "打开音乐播放器及其设置。",
+  "Invalid collection file.": "收藏文件无效。",
+  "Import failed.": "导入失败。",
+  "Export": "导出",
+  "Import": "导入",
+  "Open Game Theme Song": "打开 Game Theme Song",
+  "Open": "打开",
+  "Loading…": "加载中…"
 }

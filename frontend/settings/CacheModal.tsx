@@ -123,7 +123,7 @@ export const CacheModalContent: React.FC = () => {
         <div style={LIST_SCROLL}>
           {items === null && <DialogBodyText>{t('Loading…')}</DialogBodyText>}
           {items !== null && items.length === 0 && <DialogBodyText>{t('Auto-downloaded themes will appear here.')}</DialogBodyText>}
-          {items !== null && items.length > 0 && visible.length === 0 && <DialogBodyText>No tracks match “{query}”.</DialogBodyText>}
+          {items !== null && items.length > 0 && visible.length === 0 && <DialogBodyText>{t('No tracks match “{query}”.', { query })}</DialogBodyText>}
           {visible.map((item) => <CacheRow key={item.appid} item={item} busy={busyId === item.appid} onDelete={onDelete} />)}
         </div>
         {(items?.length ?? 0) > 0 && <DialogButton disabled={clearingAll} onClick={() => void onClearAll()}>{clearingAll ? t('Clearing…') : t('Clear all downloaded music')}</DialogButton>}

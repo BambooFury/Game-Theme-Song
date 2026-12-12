@@ -104,7 +104,7 @@ function NowPlayingTab(): React.JSX.Element {
     const gameName = ctx.gameName;
     if (!file || appId == null || !gameName) return;
     if (file.size > MAX_UPLOAD_BYTES) {
-      setCustomError(`"${file.name}" is too large (maximum 50 MB).`);
+      setCustomError(t('“{file}” is too large (maximum 50 MB).', { file: file.name }));
       return;
     }
     setSavingCustom(true);
@@ -112,7 +112,7 @@ function NowPlayingTab(): React.JSX.Element {
     try {
       const response = await uploadCustomMusic(appId, gameName, file.name, await readFileBase64(file));
       if (!response?.ok) {
-        setCustomError(`Couldn't set music: ${response?.error ?? 'unknown error'}.`);
+        setCustomError(t('Couldn’t set music: {error}.', { error: response?.error ?? 'unknown error' }));
         return;
       }
       try {
@@ -123,7 +123,7 @@ function NowPlayingTab(): React.JSX.Element {
       void reapplyForApp(appId);
     } catch (e) {
       warn('set custom failed', e);
-      setCustomError('Something went wrong while saving the file.');
+      setCustomError(t('Something went wrong while saving the file.'));
     } finally {
       setSavingCustom(false);
     }
@@ -437,7 +437,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '16px', overflowY: 'auto', flex: 1, minHeight: 0 }}>
       <SliderField label={t("Music volume")} description={percent > 0 ? t('Background theme music volume.') : t('Theme music is muted.')} value={percent} min={0} max={100} step={1} showValue editableValue valueSuffix="%" onChange={onSlider} />
       <SliderField label={t("Fade duration")} description={fadeSec > 0 ? t('Music fades in and out over {sec}s when switching or leaving games.', { sec: fadeSec }) : t('Music switches instantly with no fade.')} value={fadeSec} min={0} max={5} step={0.5} showValue valueSuffix="s" onChange={onFade} />
-      <SliderField label={t("Song length limit")} description={maxSec > 0 ? (loop ? `The song restarts after ${formatLimit(maxSec)}.` : `The song stops after ${formatLimit(maxSec)}.`) : t('The full song plays.')} value={maxSec} min={0} max={300} step={5} showValue editableValue valueSuffix="s" onChange={onLimit} />
+      <SliderField label={t("Song length limit")} description={maxSec > 0 ? (loop ? t('The song restarts after {len}.', { len: formatLimit(maxSec) }) : t('The song stops after {len}.', { len: formatLimit(maxSec) })) : t('The full song plays.')} value={maxSec} min={0} max={300} step={5} showValue editableValue valueSuffix="s" onChange={onLimit} />
       <ToggleField label={t("Loop song")} description={loop ? t('The theme song repeats while you stay on the game page.') : t('The theme song plays once and stops.')} checked={loop} onChange={onLoop} />
       <ToggleField label={t("Manual song search")} description={manualSearch ? t('When a theme is found, use the skip button to pick a different song.') : t('Classic mode — just play the first theme found, no skip button.')} checked={manualSearch} onChange={onManualSearch} />
       <ToggleField label={t("Keep songs only after keeping")} description={confirmDl ? t('A found song is deleted if you leave the page without keeping it.') : t('Every found song stays in the download cache automatically.')} checked={confirmDl} onChange={onConfirmDl} />
