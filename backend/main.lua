@@ -1247,6 +1247,11 @@ local function sc_fetch_client_id()
     return nil, "sc_no_client_id"
 end
 
+local function error_code(err)
+    local text = tostring(err or ""):gsub("https?://[^%s()]+", "url"):gsub("[%c]+", " ")
+    return (text:sub(1, 80):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 local function sc_api(path_and_query)
     if not http_available() then return nil, "http_module_missing" end
     if not sc_client_id then
@@ -1256,17 +1261,17 @@ local function sc_api(path_and_query)
     end
     local sep = path_and_query:find("?", 1, true) and "&" or "?"
     local url = "https://api-v2.soundcloud.com" .. path_and_query .. sep .. "client_id=" .. sc_client_id
-    local resp = http.request(url, { user_agent = SC_UA })
+    local resp, err = http.request(url, { user_agent = SC_UA })
     if resp and (resp.status == 401 or resp.status == 403) then
         local cid = sc_fetch_client_id()
         if cid then
             sc_client_id = cid
             url = "https://api-v2.soundcloud.com" .. path_and_query .. sep .. "client_id=" .. sc_client_id
-            resp = http.request(url, { user_agent = SC_UA })
+            resp, err = http.request(url, { user_agent = SC_UA })
         end
     end
     if not resp or resp.status ~= 200 or not resp.body then
-        return nil, "sc_api_failed_" .. tostring(resp and resp.status)
+        return nil, "sc_api_failed_" .. error_code(err or (resp and resp.status) or "no_response")
     end
     return safe_decode(cap_body(resp.body)), nil
 end
