@@ -609,18 +609,70 @@ local GOOD_WORDS = {
 }
 
 local BAD_WORDS = {
-    "remix", "cover", "slowed", "reverb", "nightcore", "8d", "bass boosted",
+    "remix", "cover", "covers", "slowed", "reverb", "nightcore", "8d", "bass boosted",
     "1 hour", "10 hours", "live", "reaction", "piano", "guitar", "violin",
-    "metal version", "lofi", "lo fi", "shorts", "tutorial", "how to", "ranking",
+    "rock version", "metal version", "orchestral version", "acoustic version",
+    "lofi", "lo fi", "shorts", "tutorial", "how to", "ranking",
+    "music box", "8 bit", "16 bit", "chiptune", "acapella", "karaoke", "type beat",
+    "sped up", "fan made", "fanmade", "megamix", "medley", "mashup", "gameplay",
+    "playthrough", "walkthrough", "let s play", "college assignment",
 }
+
+local ROMAN_VALUE = {
+    v = 5, x = 10, ii = 2, iii = 3, iv = 4, vi = 6, vii = 7, viii = 8, ix = 9,
+    xi = 11, xii = 12, xiii = 13, xiv = 14, xv = 15, xvi = 16, xvii = 17, xviii = 18, xix = 19, xx = 20,
+}
+
+local NUMBER_LABELS = {
+    part = true, vol = true, volume = true, episode = true, ep = true, track = true,
+    disc = true, disk = true, cd = true, side = true, act = true, chapter = true,
+    season = true, level = true, stage = true, update = true, world = true, dlc = true,
+}
+
+local SEQUEL_PHRASES = { " sequel ", " prequel ", " pre sequel ", " presequel " }
+
+local RIPPER_PREFIXES = { "yt1s%.com", "y2mate%.com", "y2mate%.nu", "ytmp3%.cc", "ytmp3%.nu" }
+local TITLE_EXTS = { mp3 = true, wav = true, m4a = true, flac = true, ogg = true, opus = true, webm = true, wma = true, aac = true }
+
+local function clean_title(text)
+    local s = tostring(text or "")
+    local low = s:lower()
+    for _, p in ipairs(RIPPER_PREFIXES) do
+        local rest = low:match("^%s*" .. p .. "%s*%-%s*(.+)$")
+        if rest then
+            s = s:sub(#s - #rest + 1)
+            break
+        end
+    end
+    local stem, ext = s:match("^(.-)%.([%w]+)$")
+    if stem and TITLE_EXTS[ext:lower()] then s = stem end
+    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local GENERIC_WORDS = {
+    the = true, ["and"] = true, of = true, a = true, s = true, official = true, original = true, ost = true,
+    game = true, video = true, hd = true, remastered = true, ps2 = true, ps3 = true, ps4 = true, ps5 = true,
+    pc = true, xbox = true, switch = true, nintendo = true,
+}
+
+local function is_filler(w, game_values)
+    if GENERIC_WORDS[w] then return true end
+    local n = w:match("^%d+$") and tonumber(w)
+    return n ~= nil and (n == 1 or ((n >= 1900 and n <= 2099) or game_values[n] == true))
+end
 
 local function score_candidate(c, game_name)
     local title = norm_words(c.title or "")
+    local game_norm = norm_words(game_name)
     local score = 0
     local words, hits = 0, 0
-    for w in norm_words(game_name):gmatch("%S+") do
+    local game_tokens, game_values = {}, {}
+    for w in game_norm:gmatch("%S+") do
         words = words + 1
         if title:find(" " .. w .. " ", 1, true) then hits = hits + 1 end
+        game_tokens[w] = true
+        local v = w:match("^%d+$") and tonumber(w) or ROMAN_VALUE[w]
+        if v then game_values[v] = true end
     end
     c.words = words
     c.hits = hits
@@ -628,7 +680,7 @@ local function score_candidate(c, game_name)
         score = score + math.floor(60 * hits / words)
         if hits == words then score = score + 40 end
     end
-    local needle = norm_words(game_name):match("^%s*(.-)%s*$")
+    local needle = game_norm:match("^%s*(.-)%s*$")
     if needle ~= "" and title:find(needle, 1, true) then
         score = score + 45
         c.exact = true
@@ -636,6 +688,21 @@ local function score_candidate(c, game_name)
             score = score + 25
             c.start = true
         end
+        local name_at = title:find(needle, 1, true)
+        local keyword_at = #title
+        for _, g in ipairs(GOOD_WORDS) do
+            local p = title:find(" " .. g[1] .. " ", name_at + #needle - 1, true)
+            if p and p < keyword_at then keyword_at = p end
+        end
+        local extra = 0
+        for w in title:sub(1, name_at - 1):gmatch("%S+") do
+            if not is_filler(w, game_values) then extra = extra + 1 end
+        end
+        for w in title:sub(name_at + #needle, keyword_at):gmatch("%S+") do
+            if not is_filler(w, game_values) then extra = extra + 1 end
+        end
+        if extra > 3 then extra = 3 end
+        score = score - 20 * extra
     elseif words >= 2 and hits < words then
         score = score - math.floor(150 * (words - hits) / words)
     end
@@ -648,13 +715,23 @@ local function score_candidate(c, game_name)
         score = score + 5
     end
     if c.hls_api and not c.stream_api then score = score - 4 end
-    local game_nums = {}
-    for w in norm_words(game_name):gmatch("%S+") do
-        if w:match("^%d+$") then game_nums[w] = true end
+    local marks, prev = 0, ""
+    for w in title:gmatch("%S+") do
+        if not game_tokens[w] and not NUMBER_LABELS[prev] then
+            local v = w:match("^%d+$") and tonumber(w) or ROMAN_VALUE[w]
+            if v and v >= 2 and v <= 99 and not game_values[v] then marks = marks + 1 end
+        end
+        prev = w
     end
-    for num in title:gmatch("%s(%d+)%f[%s]") do
-        local n = tonumber(num)
-        if n and n <= 50 and not game_nums[num] then score = score - 25 end
+    for _, phrase in ipairs(SEQUEL_PHRASES) do
+        if title:find(phrase, 1, true) and not game_norm:find(phrase, 1, true) then
+            marks = marks + 1
+            break
+        end
+    end
+    if marks > 0 then
+        score = score - 25 * marks
+        c.sequel = true
     end
     for _, g in ipairs(GOOD_WORDS) do
         if title:find(" " .. g[1] .. " ", 1, true) then
@@ -664,7 +741,10 @@ local function score_candidate(c, game_name)
         end
     end
     for _, b in ipairs(BAD_WORDS) do
-        if title:find(" " .. b .. " ", 1, true) then score = score - 100 end
+        if title:find(" " .. b .. " ", 1, true) then
+            score = score - 100
+            c.bad = true
+        end
     end
     local sec = c.seconds
     if not sec then score = score - 10
@@ -675,9 +755,17 @@ local function score_candidate(c, game_name)
     return score
 end
 
+local function candidate_rank(c)
+    if c.bad then return 2 end
+    if c.sequel then return 1 end
+    return 0
+end
+
 local function order_candidates(candidates, game_name)
     for _, c in ipairs(candidates) do c.score = score_candidate(c, game_name) end
     table.sort(candidates, function(a, b)
+        local ra, rb = candidate_rank(a), candidate_rank(b)
+        if ra ~= rb then return ra < rb end
         if (a.score or 0) ~= (b.score or 0) then return (a.score or 0) > (b.score or 0) end
         if (a.exact or false) ~= (b.exact or false) then return (a.exact or false) end
         if (a.plays or 0) ~= (b.plays or 0) then return (a.plays or 0) > (b.plays or 0) end
@@ -1320,7 +1408,7 @@ local function sc_collect_candidates(query, candidates, seen)
                 end
             end
             if prog or hls then
-                local title = tostring(t.title or "")
+                local title = clean_title(t.title)
                 local dedup = norm_words(title)
                 if not seen[dedup] then
                     seen[dedup] = true
@@ -1354,10 +1442,9 @@ local function sc_resolve(game_name, key, exclude_set, dl_base)
     order_candidates(candidates, game_name)
     local tried = 0
     for _, c in ipairs(candidates) do
-        if tried >= SC_MAX_TRIES or (c.score or 0) < SC_MIN_SCORE then break end
+        if tried >= SC_MAX_TRIES then break end
         local confident = c.exact or ((c.words or 0) > 0 and (c.hits or 0) / c.words >= 0.6)
-        if not (confident and c.theme) then break end
-        if not is_excluded(exclude_set, c.title) then
+        if (c.score or 0) >= SC_MIN_SCORE and confident and c.theme and not is_excluded(exclude_set, c.title) then
             tried = tried + 1
             local file, dl_err
             if c.stream_api then
