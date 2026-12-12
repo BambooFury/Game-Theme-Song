@@ -612,6 +612,7 @@ local function score_candidate(c, game_name)
     elseif (tonumber(c.plays) or 0) >= 5000 then
         score = score + 5
     end
+    if c.hls_api and not c.stream_api then score = score - 4 end
     local game_nums = {}
     for w in norm_words(game_name):gmatch("%S+") do
         if w:match("^%d+$") then game_nums[w] = true end
@@ -1149,19 +1150,141 @@ end
 
 local SC_MIN_SCORE = 30
 local SC_MAX_TRIES = 5
+local HLS_PART_FILE = join(DATA_DIR, "hls_part")
+local HLS_MAX_PARTS = 600
+local HLS_MAX_BYTES = 96 * 1024 * 1024
+
+local function read_u32(s, pos)
+    local a, b, c, d = s:byte(pos, pos + 3)
+    if not d then return nil end
+    return ((a * 256 + b) * 256 + c) * 256 + d
+end
+
+local function be_bytes(n, count)
+    local out = {}
+    for i = count, 1, -1 do
+        out[i] = string.char(math.floor(n) % 256)
+        n = math.floor(n / 256)
+    end
+    return table.concat(out)
+end
+
+local function parse_fragment(data)
+    local pos, media, scale, duration, has_moof = 1, {}, nil, nil, false
+    while pos + 7 <= #data do
+        local size = read_u32(data, pos)
+        local kind = data:sub(pos + 4, pos + 7)
+        if not size or size < 8 or pos - 1 + size > #data or kind == "moov" then return nil end
+        if kind == "sidx" then
+            local body = pos + 8
+            local ref = body + (data:byte(body) == 1 and 20 or 16)
+            local hi, lo = data:byte(ref + 10, ref + 11)
+            scale = read_u32(data, body + 8)
+            duration = (hi * 256 + lo == 1) and read_u32(data, ref + 16) or nil
+        end
+        if kind == "moof" then has_moof = true end
+        if kind ~= "styp" and kind ~= "sidx" then media[#media + 1] = data:sub(pos, pos + size - 1) end
+        pos = pos + size
+    end
+    if pos - 1 ~= #data or not has_moof or not scale or not duration or duration <= 0 then return nil end
+    return table.concat(media), scale, duration
+end
+
+local function download_hls(key, api_url)
+    if not fs or not http or not http.download then return nil, "download_unsupported" end
+    local sep = api_url:find("?", 1, true) and "&" or "?"
+    local resp = http.request(api_url .. sep .. "client_id=" .. tostring(sc_client_id), { user_agent = SC_UA, timeout = 20 })
+    local meta = (resp and resp.status == 200 and resp.body) and safe_decode(cap_body(resp.body)) or nil
+    if type(meta) ~= "table" or type(meta.url) ~= "string" then return nil, "hls_no_playlist" end
+    local playlist_url = meta.url
+    local pl = http.request(playlist_url, { user_agent = SC_UA, timeout = 20 })
+    local body = (pl and pl.status == 200 and pl.body) or ""
+    local base = playlist_url:match("^(https?://.+/)[^/]*$") or ""
+    local part_urls = {}
+    local init_url = body:match('#EXT%-X%-MAP:URI="([^"]+)"')
+    if init_url then part_urls[#part_urls + 1] = init_url:match("^https?://") and init_url or (base .. init_url) end
+    for line in body:gmatch("[^\r\n]+") do
+        if line:sub(1, 1) ~= "#" then part_urls[#part_urls + 1] = line:match("^https?://") and line or (base .. line) end
+    end
+    if #part_urls == 0 or #part_urls > HLS_MAX_PARTS then return nil, "hls_bad_playlist" end
+    pcall(fs.create_directories, AUDIO_DIR)
+    local path = join(AUDIO_DIR, key .. ".m4a")
+    local chunks, refs = {}, {}
+    local scale, indexed = nil, init_url ~= nil
+    local first_fragment = init_url and 2 or 1
+    local total = 0
+    for i, u in ipairs(part_urls) do
+        local result = http.download(u, HLS_PART_FILE, { timeout = 60, user_agent = SC_UA })
+        local bytes = (result and result.success and result.status == 200 and tonumber(result.bytes_written)) or 0
+        local data = bytes > 0 and read_file(HLS_PART_FILE) or nil
+        pcall(os.remove, HLS_PART_FILE)
+        if not data or #data ~= bytes then return nil, "hls_part_failed_" .. tostring(i) end
+        total = total + bytes
+        if total > HLS_MAX_BYTES then return nil, "hls_too_large" end
+        local part = data
+        if indexed and i >= first_fragment then
+            local media, part_scale, duration = parse_fragment(data)
+            if media and (not scale or scale == part_scale) then
+                scale, part = part_scale, media
+                refs[#refs + 1] = { #media, duration }
+            else
+                indexed = false
+            end
+        end
+        chunks[#chunks + 1] = part
+    end
+    if indexed and #refs > 0 then
+        local index = { be_bytes(40 + 12 * #refs, 4), "sidx", "\1\0\0\0", be_bytes(1, 4), be_bytes(scale, 4), string.rep("\0", 18), be_bytes(#refs, 2) }
+        for _, r in ipairs(refs) do
+            index[#index + 1] = be_bytes(r[1], 4) .. be_bytes(r[2], 4) .. "\144\0\0\0"
+        end
+        table.insert(chunks, first_fragment, table.concat(index))
+    end
+    local out = io.open(path, "wb")
+    if not out then return nil, "hls_write_failed" end
+    local written = true
+    for _, chunk in ipairs(chunks) do
+        if not out:write(chunk) then
+            written = false
+            break
+        end
+    end
+    out:close()
+    if not written or total < 16384 then
+        pcall(os.remove, path)
+        return nil, "hls_write_failed"
+    end
+    for _, e in ipairs(AUDIO_EXTS) do
+        if e ~= "m4a" then pcall(fs.remove, join(AUDIO_DIR, key .. "." .. e)) end
+    end
+    local valid, head = looks_like_audio(path)
+    if not valid then
+        pcall(os.remove, path)
+        logger:warn("hls result is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(total) .. ")")
+        return nil, "not_audio"
+    end
+    return key .. ".m4a", nil
+end
 
 local function sc_collect_candidates(query, candidates, seen)
     local data, err = sc_api("/search/tracks?q=" .. url_encode(query) .. "&limit=25")
     if not data or type(data.collection) ~= "table" then return nil, err or "sc_search_failed" end
     for _, t in ipairs(data.collection) do
         if type(t) == "table" then
-            local prog = nil
+            local prog, hls, hls_rank = nil, nil, 0
             local media = t.media or {}
             for _, tr in ipairs(media.transcodings or {}) do
                 local fmt = tr.format or {}
-                if fmt.protocol == "progressive" and tr.url then prog = tr.url break end
+                if tr.url and fmt.protocol == "progressive" then
+                    prog = tr.url
+                elseif tr.url and fmt.protocol == "hls" and tr.preset ~= "abr_sq" then
+                    local rank = tr.preset == "aac_160k" and 2 or 1
+                    if rank > hls_rank then
+                        hls, hls_rank = tr.url, rank
+                    end
+                end
             end
-            if prog then
+            if prog or hls then
                 local title = tostring(t.title or "")
                 local dedup = norm_words(title)
                 if not seen[dedup] then
@@ -1170,6 +1293,7 @@ local function sc_collect_candidates(query, candidates, seen)
                         title = title,
                         seconds = math.floor((tonumber(t.duration) or 0) / 1000),
                         stream_api = prog,
+                        hls_api = hls,
                         genre = tostring(t.genre or ""),
                         plays = tonumber(t.playback_count) or 0,
                     }
@@ -1200,14 +1324,19 @@ local function sc_resolve(game_name, key, exclude_set, dl_base)
         if not (confident and c.theme) then break end
         if not is_excluded(exclude_set, c.title) then
             tried = tried + 1
-            local sep = c.stream_api:find("?", 1, true) and "&" or "?"
-            local resp = http.request(c.stream_api .. sep .. "client_id=" .. tostring(sc_client_id), { user_agent = SC_UA })
-            local meta = (resp and resp.status == 200 and resp.body) and safe_decode(cap_body(resp.body)) or nil
-            if meta and type(meta.url) == "string" then
-                local file, dl_err = download_file(dl_base, "mp3", meta.url, SC_UA)
-                if file then return { file = file, title = c.title }, nil end
-                logger:warn("sc download failed: " .. tostring(dl_err))
+            local file, dl_err
+            if c.stream_api then
+                local sep = c.stream_api:find("?", 1, true) and "&" or "?"
+                local resp = http.request(c.stream_api .. sep .. "client_id=" .. tostring(sc_client_id), { user_agent = SC_UA })
+                local meta = (resp and resp.status == 200 and resp.body) and safe_decode(cap_body(resp.body)) or nil
+                if meta and type(meta.url) == "string" then
+                    file, dl_err = download_file(dl_base, "mp3", meta.url, SC_UA)
+                end
+            elseif c.hls_api then
+                file, dl_err = download_hls(dl_base, c.hls_api)
             end
+            if file then return { file = file, title = c.title }, nil end
+            if dl_err then logger:warn("sc download failed: " .. tostring(dl_err)) end
         end
     end
     return nil, "sc_no_good_match"
