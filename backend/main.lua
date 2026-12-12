@@ -1980,7 +1980,7 @@ local MUSIC_BUTTON_PATCH = {
     },
 }
 
-local function on_load()
+local function run_boot()
     pcall(migrate_all_data)
     local prev_boot = tonumber(read_file(BOOT_MARKER) or "") or 0
     if prev_boot >= 1 then
@@ -2003,8 +2003,13 @@ local function on_load()
         pcall(function() logger:warn("cleared cache after previous crash for app " .. prev) end)
     end
     pcall(os.remove, BOOT_MARKER)
-    millennium.ready()
-    cleanup_legacy_worker()
+end
+
+local function on_load()
+    local ok, err = pcall(run_boot)
+    if not ok then pcall(function() logger:warn("boot failed: " .. tostring(err)) end) end
+    pcall(millennium.ready)
+    pcall(cleanup_legacy_worker)
 end
 
 local function on_unload()
