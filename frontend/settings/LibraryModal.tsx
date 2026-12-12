@@ -54,7 +54,7 @@ const GameRow: React.FC<GameRowProps> = ({ app, customTitle, busy, ignored, curr
       childrenLayout="inline"
       childrenContainerWidth="min"
     >
-      <div className="gts-row-actions">
+      <div>
         <div title={ignored ? t('Automatic search is off') : t('Turn off automatic search')}>
           <DialogCheckbox
             bottomSeparator="none"
@@ -219,7 +219,7 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', padding: '16px 16px 12px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--main-text-color, #ffffff)' }}>{t('Custom game music')}</span>
-          {customCount > 0 && <span className="gts-tab-count">{customCount}</span>}
+          {customCount > 0 && <span>{customCount}</span>}
         </div>
         <div style={{ fontSize: '12px', color: 'var(--secondary-text-color, rgba(255,255,255,0.5))' }}>{t('Pick a personal track that plays before automatic search.')}</div>
       </div>

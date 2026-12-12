@@ -24,24 +24,6 @@ const formatLimit = (sec: number) => {
 
 type TabId = 'nowplaying' | 'settings' | 'cache' | 'library';
 
-const TAB_CSS = `
-.gts-row-actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  align-self: stretch;
-}
-.gts-tab-count {
-  font-size: 10px;
-  font-weight: 600;
-  opacity: 0.7;
-  background: rgba(255,255,255,0.12);
-  border-radius: 8px;
-  padding: 1px 6px;
-}
-`;
-
 const tabStyle = (active: boolean): React.CSSProperties => ({
   padding: '9px 16px',
   fontWeight: active ? 700 : 400,
@@ -528,15 +510,6 @@ export const MainPopupContent: React.FC = () => {
     })();
   }, []);
 
-  useEffect(() => {
-    const id = 'gts-popup-styles';
-    if (document.getElementById(id)) return;
-    const style = document.createElement('style');
-    style.id = id;
-    style.textContent = TAB_CSS;
-    document.head.appendChild(style);
-  }, []);
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <div key={uiTick} style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -550,10 +523,10 @@ export const MainPopupContent: React.FC = () => {
             {tab.icon}
             {t(tab.label)}
             {tab.id === 'library' && customCount != null && customCount > 0 && (
-              <span className="gts-tab-count">{customCount}</span>
+              <span>{customCount}</span>
             )}
             {tab.id === 'cache' && cacheCount != null && cacheCount > 0 && (
-              <span className="gts-tab-count">{cacheCount}</span>
+              <span>{cacheCount}</span>
             )}
           </DialogButton>
         ))}
