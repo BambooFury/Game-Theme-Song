@@ -592,6 +592,7 @@ local function name_variants(game_name)
     local cleaned = clean_game_name(game_name)
     add(cleaned)
     add(cleaned:match("^(.-)%s*:") or cleaned:match("^(.-)%s+%-%s"))
+    add(cleaned:match(":%s*(.+)$"))
     add((tostring(game_name):gsub("\226\132\162", ""):gsub("\194\174", ""):gsub("\194\169", "")))
     return variants
 end
@@ -655,22 +656,25 @@ local GENERIC_WORDS = {
     pc = true, xbox = true, switch = true, nintendo = true,
 }
 
-local function is_filler(w, game_values)
+local function is_filler(w, game_values, known)
+    if known[w] then return true end
     if GENERIC_WORDS[w] then return true end
     local n = w:match("^%d+$") and tonumber(w)
     return n ~= nil and (n == 1 or ((n >= 1900 and n <= 2099) or game_values[n] == true))
 end
 
-local function score_candidate(c, game_name)
+local function score_candidate(c, game_name, full_name)
     local title = norm_words(c.title or "")
     local game_norm = norm_words(game_name)
+    local full_norm = full_name and norm_words(full_name) or game_norm
     local score = 0
     local words, hits = 0, 0
-    local game_tokens, game_values = {}, {}
+    local game_tokens, game_values, known = {}, {}, {}
     for w in game_norm:gmatch("%S+") do
         words = words + 1
         if title:find(" " .. w .. " ", 1, true) then hits = hits + 1 end
         game_tokens[w] = true
+        known[w] = true
         local v = w:match("^%d+$") and tonumber(w) or ROMAN_VALUE[w]
         if v then game_values[v] = true end
     end
@@ -679,6 +683,15 @@ local function score_candidate(c, game_name)
     if words > 0 then
         score = score + math.floor(60 * hits / words)
         if hits == words then score = score + 40 end
+    end
+    if full_norm ~= game_norm then
+        local full_words, full_hits = 0, 0
+        for w in full_norm:gmatch("%S+") do
+            full_words = full_words + 1
+            known[w] = true
+            if title:find(" " .. w .. " ", 1, true) then full_hits = full_hits + 1 end
+        end
+        if full_words > 0 then score = score + math.floor(15 * full_hits / full_words) end
     end
     local needle = game_norm:match("^%s*(.-)%s*$")
     if needle ~= "" and title:find(needle, 1, true) then
@@ -696,10 +709,10 @@ local function score_candidate(c, game_name)
         end
         local extra = 0
         for w in title:sub(1, name_at - 1):gmatch("%S+") do
-            if not is_filler(w, game_values) then extra = extra + 1 end
+            if not is_filler(w, game_values, known) then extra = extra + 1 end
         end
         for w in title:sub(name_at + #needle, keyword_at):gmatch("%S+") do
-            if not is_filler(w, game_values) then extra = extra + 1 end
+            if not is_filler(w, game_values, known) then extra = extra + 1 end
         end
         if extra > 3 then extra = 3 end
         score = score - 20 * extra
@@ -761,8 +774,8 @@ local function candidate_rank(c)
     return 0
 end
 
-local function order_candidates(candidates, game_name)
-    for _, c in ipairs(candidates) do c.score = score_candidate(c, game_name) end
+local function order_candidates(candidates, game_name, full_name)
+    for _, c in ipairs(candidates) do c.score = score_candidate(c, game_name, full_name) end
     table.sort(candidates, function(a, b)
         local ra, rb = candidate_rank(a), candidate_rank(b)
         if ra ~= rb then return ra < rb end
@@ -1432,7 +1445,7 @@ local function sc_collect_candidates(query, candidates, seen)
     return true
 end
 
-local function sc_resolve(game_name, key, exclude_set, dl_base)
+local function sc_resolve(game_name, key, exclude_set, dl_base, full_name)
     dl_base = dl_base or key
     if not http_available() then return nil, "http_module_missing" end
     local queries = { game_name .. (settings.search_suffix or "") }
@@ -1444,7 +1457,7 @@ local function sc_resolve(game_name, key, exclude_set, dl_base)
         if not ok then last_err = err end
     end
     if #candidates == 0 then return nil, last_err or "sc_no_results" end
-    order_candidates(candidates, game_name)
+    order_candidates(candidates, game_name, full_name)
     local tried = 0
     for _, c in ipairs(candidates) do
         if tried >= SC_MAX_TRIES then break end
@@ -1618,9 +1631,17 @@ end
         local dl_base = target_slot == "b" and (key .. "_b") or key
         local search_name = search_name_for(key, game_name)
         local variants = name_variants(search_name)
-        local ok_stage, r = pcall(local_resolve, search_name, key, exclude_set, dl_base)
-        if not ok_stage then r = nil end
-        local kh_err
+        local local_names = { search_name }
+        local subtitle = clean_game_name(search_name):match(":%s*(.+)$")
+        if subtitle and #subtitle > 2 then local_names[#local_names + 1] = subtitle end
+        local r, kh_err, ok_stage
+        for _, q in ipairs(local_names) do
+            local ok_local, found = pcall(local_resolve, q, key, exclude_set, dl_base)
+            if ok_local and found and found.file then
+                r = found
+                break
+            end
+        end
         if not (r and r.file) then
             for _, q in ipairs(variants) do
                 ok_stage, r, kh_err = pcall(khinsider_resolve, q, key, exclude_set, dl_base)
@@ -1636,7 +1657,7 @@ end
         if not (r and r.file) then
             local sc_err
             for _, q in ipairs(variants) do
-                ok_stage, r, sc_err = pcall(sc_resolve, q, key, exclude_set, dl_base)
+                ok_stage, r, sc_err = pcall(sc_resolve, q, key, exclude_set, dl_base, search_name)
                 if ok_stage and r and r.file then break end
                 r = nil
             end
