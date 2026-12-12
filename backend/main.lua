@@ -1779,7 +1779,32 @@ function set_ignored(app_id, value)
     return json.encode({ ok = true })
 end
 
+local SESSION_TTL = 600
+
+local function prune_sessions(sessions)
+    local now = os.time()
+    for key, s in pairs(sessions) do
+        if type(s) ~= "table" or now - (tonumber(s.ts) or 0) > SESSION_TTL then sessions[key] = nil end
+    end
+end
+
+local function start_session(sessions, key)
+    prune_sessions(sessions)
+    sessions[key] = { parts = {}, bytes = 0, ts = os.time() }
+end
+
+local function get_session(sessions, key)
+    local s = sessions[key]
+    if type(s) == "table" and os.time() - (tonumber(s.ts) or 0) <= SESSION_TTL then
+        s.ts = os.time()
+        return s
+    end
+    sessions[key] = nil
+    return nil
+end
+
 local upload_sessions = {}
+local import_sessions = {}
 
 local function sync_custom_backup()
     if not fs then return end
@@ -1877,7 +1902,7 @@ end
 function set_custom_music_begin(app_id)
     local key = tostring(app_id)
     if key == "" or key == "nil" then return json.encode({ ok = false, error = "missing_app_id" }) end
-    upload_sessions[key] = { parts = {}, bytes = 0 }
+    start_session(upload_sessions, key)
     return json.encode({ ok = true })
 end
 
@@ -1888,7 +1913,7 @@ end
 ---@return string JSON { ok }
 function set_custom_music_chunk(app_id, chunk)
     local key = tostring(app_id)
-    local s = upload_sessions[key]
+    local s = get_session(upload_sessions, key)
     if not s then return json.encode({ ok = false, error = "no_session" }) end
     local part = tostring(chunk or "")
     s.bytes = s.bytes + #part
@@ -1907,7 +1932,7 @@ end
 function set_custom_music_finish(app_id, ext, title_b64, name_b64)
     local ok, result = pcall(function()
         local key = tostring(app_id)
-        local s = upload_sessions[key]
+        local s = get_session(upload_sessions, key)
         if not s then return json.encode({ ok = false, error = "no_session" }) end
         local data = table.concat(s.parts)
         upload_sessions[key] = nil
@@ -1948,7 +1973,7 @@ local FALLBACK_FILE = "fallback.mp3"
 ---Start a chunked default-song upload.
 ---@return string JSON { ok }
 function set_fallback_begin()
-    upload_sessions["__fallback__"] = { parts = {}, bytes = 0 }
+    start_session(upload_sessions, "__fallback__")
     return json.encode({ ok = true })
 end
 
@@ -1957,7 +1982,7 @@ end
 ---@param chunk string base64 fragment
 ---@return string JSON { ok }
 function set_fallback_chunk(chunk)
-    local s = upload_sessions["__fallback__"]
+    local s = get_session(upload_sessions, "__fallback__")
     if not s then return json.encode({ ok = false, error = "no_session" }) end
     local part = tostring(chunk or "")
     s.bytes = s.bytes + #part
@@ -1972,7 +1997,7 @@ end
 ---@return string JSON { ok, title }
 function set_fallback_finish(title_b64)
     local ok, result = pcall(function()
-        local s = upload_sessions["__fallback__"]
+        local s = get_session(upload_sessions, "__fallback__")
         if not s then return json.encode({ ok = false, error = "no_session" }) end
         local data = table.concat(s.parts)
         upload_sessions["__fallback__"] = nil
@@ -2126,13 +2151,11 @@ local function restore_collection_from(path)
     return json.encode({ ok = true, files = restored })
 end
 
-local import_sessions = {}
-
 ---@ffi
 ---Start a chunked collection-file upload.
 ---@return string JSON { ok }
 function import_data_begin()
-    import_sessions["__imp__"] = { parts = {}, bytes = 0 }
+    start_session(import_sessions, "__imp__")
     return json.encode({ ok = true })
 end
 
@@ -2141,7 +2164,7 @@ end
 ---@param chunk string base64 fragment
 ---@return string JSON { ok }
 function import_data_chunk(chunk)
-    local s = import_sessions["__imp__"]
+    local s = get_session(import_sessions, "__imp__")
     if not s then return json.encode({ ok = false, error = "no_session" }) end
     local part = tostring(chunk or "")
     s.bytes = s.bytes + #part
@@ -2155,7 +2178,7 @@ end
 ---@return string JSON { ok, files }
 function import_data_finish()
     local ok, result = pcall(function()
-        local s = import_sessions["__imp__"]
+        local s = get_session(import_sessions, "__imp__")
         if not s then return json.encode({ ok = false, error = "no_session" }) end
         local data = base64_decode(table.concat(s.parts))
         import_sessions["__imp__"] = nil
