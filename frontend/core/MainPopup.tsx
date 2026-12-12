@@ -22,6 +22,17 @@ const formatLimit = (sec: number) => {
   return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${s}s`;
 };
 
+const SETTING_SAVE_DELAY = 400;
+const settingSaves: Record<string, number> = {};
+
+const saveSettingLater = (key: string, value: string | number | boolean) => {
+  if (settingSaves[key] !== undefined) window.clearTimeout(settingSaves[key]);
+  settingSaves[key] = window.setTimeout(() => {
+    delete settingSaves[key];
+    void setBackendSetting(key, value).catch(e => warn(`save ${key} failed`, e));
+  }, SETTING_SAVE_DELAY);
+};
+
 type TabId = 'nowplaying' | 'settings' | 'cache' | 'library';
 
 const tabStyle = (active: boolean): React.CSSProperties => ({
@@ -387,7 +398,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     const vol = Math.max(0, Math.min(1, Math.round(p) / 100));
     setPercent(Math.round(vol * 100));
     state.settings.volume = vol;
-    void setBackendSetting('volume', vol).catch(e => warn('save volume failed', e));
+    saveSettingLater('volume', vol);
     const a = getAudioEl();
     if (a && !a.paused) a.volume = vol;
   };
@@ -396,7 +407,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     const v = Math.max(0, Math.min(5, Math.round(sec * 2) / 2));
     setFadeSec(v);
     state.settings.fade_seconds = v;
-    void setBackendSetting('fade_seconds', v).catch(e => warn('save fade failed', e));
+    saveSettingLater('fade_seconds', v);
   };
 
   const onLoop = (checked: boolean) => {
@@ -411,7 +422,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     const v = Math.max(0, Math.round(sec));
     setMaxSec(v);
     state.settings.max_seconds = v;
-    void setBackendSetting('max_seconds', v).catch(e => warn('save max_seconds failed', e));
+    saveSettingLater('max_seconds', v);
   };
 
   const onStopOnLaunch = (checked: boolean) => {
