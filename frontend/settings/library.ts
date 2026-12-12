@@ -1,5 +1,5 @@
 import { warn } from '../core/log';
-import { readFileBase64, arrayBufferToBase64 } from '../core/base64';
+import { arrayBufferToBase64 } from '../core/base64';
 import { utf8ToBase64 } from '../core/base64';
 import { setCustomMusicBegin, setCustomMusicChunk, setCustomMusicFinish, setFallbackBegin, setFallbackChunk, setFallbackFinish, importDataBegin, importDataChunk, importDataFinish } from '../core/api';
 import type { LibApp, CustomMap } from '../core/types';

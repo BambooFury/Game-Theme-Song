@@ -13,6 +13,10 @@ const DEFAULTS: Settings = {
   stop_on_launch: true,
   manual_search: true,
   confirm_before_download: true,
+  fallback_file: '',
+  fallback_title: '',
+  fallback_ts: 0,
+  localized: true,
 };
 
 export const state: { settings: Settings } = { settings: { ...DEFAULTS } };
