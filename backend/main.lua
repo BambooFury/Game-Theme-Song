@@ -1501,6 +1501,21 @@ local function search_name_for(key, game_name)
     return name or game_name
 end
 
+local FINAL_MISS = {
+    no_local_audio = true, local_excluded = true, local_unsupported = true,
+    khinsider_no_album = true, khinsider_no_tracks = true,
+    ia_no_items = true, ia_no_match = true, ia_no_tracks = true, ia_excluded = true, ia_no_files = true,
+    sc_no_results = true, sc_no_good_match = true,
+}
+
+local function transient_miss(...)
+    for i = 1, select("#", ...) do
+        local code = select(i, ...)
+        if code ~= nil and code ~= "" and not FINAL_MISS[code] then return true end
+    end
+    return false
+end
+
 local resolve_busy = false
 local io_busy = false
 local custom_list_cache = nil
@@ -1573,8 +1588,9 @@ end
         
         local entry = cache[key]
         local NOT_FOUND_TTL = 6 * 3600
+        local NOT_FOUND_RETRY_TTL = 600
     if not force_refresh and not rerolling and entry and entry.not_found then
-    if (os.time() - (entry.ts or 0)) < NOT_FOUND_TTL then
+    if (os.time() - (entry.ts or 0)) < (entry.retry and NOT_FOUND_RETRY_TTL or NOT_FOUND_TTL) then
         local fb = try_fallback()
         if fb then return fb end
         return json.encode({ ok = false, error = "not_found_cached" })
@@ -1623,7 +1639,7 @@ end
 local err_code = sc_err or kh_err or "not_found"
 if rerolling then err_code = "no_alternative" end
 if not rerolling then
-    cache[key] = { not_found = true, ts = os.time() }
+    cache[key] = { not_found = true, ts = os.time(), retry = transient_miss(kh_err, ia_err, sc_err) or nil }
     save_cache()
 end
 local fb = try_fallback()
