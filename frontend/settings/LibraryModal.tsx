@@ -54,7 +54,7 @@ const GameRow: React.FC<GameRowProps> = ({ app, customTitle, busy, ignored, curr
       childrenLayout="inline"
       childrenContainerWidth="min"
     >
-      <div className="gts-row-actions">
+      <div>
         <div title={ignored ? t('Automatic search is off') : t('Turn off automatic search')}>
           <DialogCheckbox
             bottomSeparator="none"
@@ -219,7 +219,7 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', padding: '16px 16px 12px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--main-text-color, #ffffff)' }}>{t('Custom game music')}</span>
-          {customCount > 0 && <span className="gts-tab-count">{customCount}</span>}
+          {customCount > 0 && <span>{customCount}</span>}
         </div>
         <div style={{ fontSize: '12px', color: 'var(--secondary-text-color, rgba(255,255,255,0.5))' }}>{t('Pick a personal track that plays before automatic search.')}</div>
       </div>
@@ -240,7 +240,7 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
           <EmptyState icon={<MdHourglassEmpty size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />} title={t("Loading your library")} body={t("Reading your installed games and custom tracks…")} />
         ) : shown.length === 0 ? (
           isSearching ? (
-            <EmptyState icon={<MdSearchOff size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />} title={t('No games match “{query}”', { query: query.trim() })} body="Try a different name, or turn on software and tools." />
+            <EmptyState icon={<MdSearchOff size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />} title={t('No games match “{query}”', { query: query.trim() })} body={t('Try a different name, or turn on software and tools to see more.')} />
           ) : (
             <EmptyState icon={<MdSportsEsports size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />} title={t("No games to show")} body={t("Install a game, or turn on software and tools to see more.")} />
           )
@@ -261,7 +261,7 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
         )}
         {visible.length > MAX_CARDS && (
           <div style={{ fontSize: '12px', color: 'var(--secondary-text-color, rgba(255,255,255,0.5))', padding: '10px 16px', textAlign: 'center' }}>
-            Showing the first {MAX_CARDS} games. Use search to narrow the list.
+            {t('Showing the first {max} games. Use search to narrow the list.', { max: MAX_CARDS })}
           </div>
         )}
       </div>

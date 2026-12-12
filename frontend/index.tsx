@@ -2,7 +2,6 @@ import React from 'react';
 import { definePlugin, routerHook, ButtonItem } from 'millennium';
 import { loadSettingsOnce, startPolling, registerLaunchStop, unregisterLaunchStop, loadIgnoredOnce, startFocusWatch, stopFocusWatch } from './core/engine';
 import { ManagerWindows } from './core/ManagerWindows';
-import { setupNowPlaying, removeNowPlaying } from './core/NowPlaying';
 import { setupLinuxButtonFallback, removeLinuxButtonFallback } from './core/LinuxButton';
 import { openManagerPopup } from './settings/managerPopups';
 import { t } from './core/i18n';
@@ -13,7 +12,7 @@ const SettingsContent: React.FC = () => (
 	<ButtonItem
 		layout="below"
 		label={t('Open Game Theme Song')}
-		description={t('Opens the music popup - the note button does not show on this platform.')}
+		description={t('Opens the music player and its settings.')}
 		onClick={() => openManagerPopup('main')}
 	>
 		{t('Open')}
@@ -27,7 +26,6 @@ export default definePlugin(() => {
 	startPolling();
 	registerLaunchStop();
 	startFocusWatch();
-	setupNowPlaying();
 	setupLinuxButtonFallback();
 	return {
 		title: 'Game Theme Song',
@@ -37,7 +35,6 @@ export default definePlugin(() => {
 			routerHook.removeGlobalComponent('GTSManagerWindows');
 			unregisterLaunchStop();
 			stopFocusWatch();
-			removeNowPlaying();
 			removeLinuxButtonFallback();
 		},
 	};

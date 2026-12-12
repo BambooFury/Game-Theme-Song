@@ -13,6 +13,10 @@ const DEFAULTS: Settings = {
   stop_on_launch: true,
   manual_search: true,
   confirm_before_download: true,
+  fallback_file: '',
+  fallback_title: '',
+  fallback_ts: 0,
+  localized: true,
 };
 
 export const state: { settings: Settings } = { settings: { ...DEFAULTS } };
@@ -234,7 +238,41 @@ let currentGameName: string | null = null;
 let currentTitle: string | null = null;
 let currentUrl: string | null = null;
 let rerollExclude: string[] = [];
-let pendingAppId: number | null
+
+const BUSY_RETRY_MS = 1500;
+const BUSY_RETRY_LIMIT = 40;
+
+async function askBackend(
+  appId: number,
+  name: string,
+  excludeArg: string,
+  rerolling: boolean,
+  force: boolean,
+  mySeq: number,
+  getSeq: () => number,
+): Promise<{ resp: any; stale: boolean; threw: boolean; error: unknown }> {
+  for (let attempt = 0; ; attempt++) {
+    let resp: any = null;
+    let threw = false;
+    let error: unknown;
+    try {
+      const raw = rerolling
+        ? await rerollTheme(appId, name, true, excludeArg)
+        : await getThemeAudio(appId, name, force);
+      resp = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch (e) {
+      threw = true;
+      error = e;
+    }
+    if (mySeq !== getSeq()) return { resp: null, stale: true, threw, error };
+    const busy = !threw && resp && resp.ok === false && resp.error === 'busy';
+    if (!busy || attempt >= BUSY_RETRY_LIMIT) return { resp, stale: false, threw, error };
+    await new Promise((r) => setTimeout(r, BUSY_RETRY_MS));
+    if (mySeq !== getSeq()) return { resp: null, stale: true, threw, error };
+  }
+}
+
+type ResolveResult = { ok: boolean; title: string | null; url: string | null; cached: boolean; custom: boolean };
 
 async function resolveAndPlay(
   appId: number,
@@ -244,50 +282,30 @@ async function resolveAndPlay(
   exclude: string[],
   onResolved?: (cached: boolean) => void,
   force = false,
-  ): Promise<{ ok: boolean; title: string | null; url: string | null; cached: boolean; custom: boolean }> {
+  ): Promise<ResolveResult> {
+  const failure: ResolveResult = { ok: false, title: null, url: null, cached: false, custom: false };
   const rerolling = exclude.length > 0 || force;
   const excludeArg = JSON.stringify(exclude);
-  let resp: any;
-  try {
-    const raw = rerolling
-      ? await rerollTheme(appId, name, true, excludeArg)
-      : await getThemeAudio(appId, name, false);
-    resp = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  } catch (e) {
-    warn('backend error', e);
-    return { ok: false, title: null, url: null, cached: false, custom: false };
-  }
-  if (resp && resp.ok === false && resp.error === 'busy') {
-  await new Promise((r) => setTimeout(r, 1500));
-  if (mySeq !== getSeq()) return { ok: false, title: null, url: null, cached: false, custom: false };
-  try {
-    const raw = rerolling
-      ? await rerollTheme(appId, name, true, excludeArg)
-      : await getThemeAudio(appId, name, false);
-    resp = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  } catch (e) {
-    warn('backend retry error', e);
-    return { ok: false, title: null, url: null, cached: false, custom: false };
-  }
-}
-  if (mySeq !== getSeq()) return { ok: false, title: null, url: null, cached: false, custom: false };
+  const first = await askBackend(appId, name, excludeArg, rerolling, false, mySeq, getSeq);
+  if (first.stale) return failure;
+  if (first.threw) warn('backend error', first.error);
+  const resp = first.resp;
   if (!resp?.ok || !resp.url) {
     warn('no audio for', name, resp?.error);
-    return { ok: false, title: null, url: null, cached: false, custom: false };
+    return failure;
   }
   onResolved?.(!!resp.cached);
-  if (shouldSuppressPlayback(appId)) return { ok: false, title: null, url: null, cached: false, custom: false };
+  if (shouldSuppressPlayback(appId)) return failure;
   const ok = await playUrl(resp.url, mySeq, getSeq);
   if (ok || mySeq !== getSeq()) return { ok, title: resp.title ?? null, url: ok ? resp.url : null, cached: !!resp.cached, custom: !!resp.custom };
 
   await invalidateAudio(appId);
-  const raw2 = rerolling
-    ? await rerollTheme(appId, name, true, excludeArg)
-    : await getThemeAudio(appId, name, true);
-  const r2 = typeof raw2 === 'string' ? JSON.parse(raw2) : raw2;
-  if (mySeq !== getSeq() || !r2?.ok || !r2.url) return { ok: false, title: null, url: null, cached: false, custom: false };
-const ok2 = await playUrl(r2.url, mySeq, getSeq);
-return { ok: ok2, title: r2.title ?? null, url: ok2 ? r2.url : null, cached: false, custom: !!r2.custom };
+  const second = await askBackend(appId, name, excludeArg, rerolling, true, mySeq, getSeq);
+  if (second.threw) warn('backend retry error', second.error);
+  const r2 = second.resp;
+  if (second.stale || !r2?.ok || !r2.url) return failure;
+  const ok2 = await playUrl(r2.url, mySeq, getSeq);
+  return { ok: ok2, title: r2.title ?? null, url: ok2 ? r2.url : null, cached: false, custom: !!r2.custom };
 }
 
 
@@ -505,10 +523,6 @@ async function playForApp(appId: number) {
     if (ignoredSet.has(appId)) return;
     if (shouldSuppressPlayback(appId)) return;
     if (currentAppId === appId && audioEl && !audioEl.paused) return;
-    if (pendingAppId != null && pendingAppId !== appId) {
-      void invalidateAudio(pendingAppId);
-      pendingAppId = null;
-    }
     currentAppId = appId;
     mySeq = ++activeSeq;
     const getSeq = () => activeSeq;
@@ -610,7 +624,6 @@ function pollOnce() {
     discardPending(finalId);
     stopAudio();
     if (finalId === null) {
-      if (pendingAppId != null) { void invalidateAudio(pendingAppId); pendingAppId = null; }
       currentAppId = null;
       setPlaybackMode('off');
     }
@@ -755,9 +768,14 @@ export function stopFocusWatch() {
 	pausedByBlur = false;
 }
 
-export function resetPlayback() {
-  currentAppId = null;
-  lastDetectedAppId = null;
+export function forgetCurrent(): void {
+  ++activeSeq;
+  stopAudio(0);
+  currentTitle = null;
+  currentUrl = null;
+  rerollExclude = [];
+  pendingConfirmAppId = null;
+  setPlaybackMode('off');
 }
 
 export async function reapplyForApp(appId: number) {

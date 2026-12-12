@@ -106,5 +106,14 @@
   "Game Theme Song — music for this game": "Game Theme Song — このゲームの音楽",
   "Interface language": "インターフェースの言語",
   "The plugin uses your Steam language.": "プラグインは Steam の言語を使用します。",
-  "The plugin interface stays in English.": "プラグインのインターフェースは英語のままです。"
+  "The plugin interface stays in English.": "プラグインのインターフェースは英語のままです。",
+  "Opens the music player and its settings.": "音楽プレーヤーとその設定を開きます。",
+  "Invalid collection file.": "コレクションファイルが無効です。",
+  "Import failed.": "読み込みに失敗しました。",
+  "Export": "書き出し",
+  "Import": "読み込み",
+  "Open Game Theme Song": "Game Theme Song を開く",
+  "Open": "開く",
+  "Loading…": "読み込み中…",
+  "Couldn’t set default song: {error}.": "デフォルト曲を設定できませんでした：{error}。"
 }

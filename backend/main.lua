@@ -79,6 +79,7 @@ local CONFIG_FILE = join(DATA_DIR, "settings.json")
 local CUSTOM_FILE = join(DATA_DIR, "custom.json")
 local IGNORE_FILE = join(DATA_DIR, "ignored.json")
 local RESOLVE_MARKER = join(DATA_DIR, "resolve.lock")
+local NAMES_FILE = join(DATA_DIR, "names.json")
 local BOOT_MARKER = join(DATA_DIR, "boot.lock")
 local AUDIO_DIR = join(norm_path(millennium.steam_path()), "steamui", "game_theme_song")
 local CUSTOM_BACKUP_DIR = norm_path(join(norm_path(millennium.steam_path()), "millennium", "game-theme-song-custom"))
@@ -106,6 +107,8 @@ local DEFAULT_SETTINGS = {
 local cache = {}
 local settings = {}
 local custom = {}
+local app_names = {}
+local ignored = {}
 
 local MAX_JSON_BYTES = 1 * 1024 * 1024
 local MAX_JSON_DEPTH = 32
@@ -347,6 +350,14 @@ local function read_file(path)
     return data
 end
 
+local function write_file(path, data)
+    local f = io.open(path, "wb")
+    if not f then return false end
+    f:write(data)
+    f:close()
+    return true
+end
+
 local function copy_file(src, dst)
     local f = io.open(src, "rb")
     if not f then return false end
@@ -354,14 +365,6 @@ local function copy_file(src, dst)
     f:close()
     if not data then return false end
     return write_file(dst, data)
-end
-
-local function write_file(path, data)
-    local f = io.open(path, "wb")
-    if not f then return false end
-    f:write(data)
-    f:close()
-    return true
 end
 
 local function write_file_atomic(path, data)
@@ -373,6 +376,14 @@ local function write_file_atomic(path, data)
         return write_file(path, data)
     end
     return true
+end
+
+local function file_size(path)
+    local f = io.open(path, "rb")
+    if not f then return 0 end
+    local size = f:seek("end") or 0
+    f:close()
+    return size
 end
 
 local function merge_defaults(target, defaults)
@@ -398,11 +409,16 @@ local function load_state()
     end)
     if not ok_u or type(custom) ~= "table" then custom = {}; pcall(os.remove, CUSTOM_FILE) end
     local ok_i = pcall(function()
-    ignored = scrub_state(safe_decode(read_file(IGNORE_FILE)) or {})
-end)
-if not ok_i or type(ignored) ~= "table" then ignored = {}; pcall(os.remove, IGNORE_FILE) end
+        ignored = scrub_state(safe_decode(read_file(IGNORE_FILE)) or {})
+    end)
+    if not ok_i or type(ignored) ~= "table" then ignored = {}; pcall(os.remove, IGNORE_FILE) end
 
-    local ok_s = pcall(function()
+local ok_n = pcall(function()
+    app_names = scrub_state(safe_decode(read_file(NAMES_FILE)) or {})
+end)
+if not ok_n or type(app_names) ~= "table" then app_names = {}; pcall(os.remove, NAMES_FILE) end
+
+local ok_s = pcall(function()
         local loaded = safe_decode(read_file(CONFIG_FILE)) or {}
         if type(loaded) ~= "table" then loaded = {} end
         if (loaded.config_version or 0) < 14 then
@@ -430,6 +446,9 @@ local function save_custom()
 end
 local function save_ignored()
     local s = safe_encode(ignored); if s then write_file_atomic(IGNORE_FILE, s) end
+end
+local function save_app_names()
+    local s = safe_encode(app_names); if s then write_file_atomic(NAMES_FILE, s) end
 end
 
 local function cleanup_legacy_worker()
@@ -517,8 +536,25 @@ local function http_available()
     return http ~= nil and http.request ~= nil
 end
 
+local latin_fold = {}
+do
+    local groups = {
+        { 128, 133, "a" }, { 134, 134, "ae" }, { 135, 135, "c" }, { 136, 139, "e" }, { 140, 143, "i" },
+        { 145, 145, "n" }, { 146, 150, "o" }, { 152, 152, "o" }, { 153, 156, "u" }, { 157, 157, "y" }, { 159, 159, "ss" },
+        { 160, 165, "a" }, { 166, 166, "ae" }, { 167, 167, "c" }, { 168, 171, "e" }, { 172, 175, "i" },
+        { 177, 177, "n" }, { 178, 182, "o" }, { 184, 184, "o" }, { 185, 188, "u" }, { 189, 189, "y" }, { 191, 191, "y" },
+    }
+    for _, g in ipairs(groups) do
+        for b = g[1], g[2] do latin_fold[string.char(195, b)] = g[3] end
+    end
+end
+
+local function fold_latin(text)
+    return (tostring(text):gsub("\195[\128-\191]", latin_fold))
+end
+
 local function norm_words(text)
-    local t = tostring(text):lower():gsub("[^%w]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    local t = fold_latin(text):lower():gsub("[^%w]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
     return " " .. t .. " "
 end
 
@@ -541,6 +577,14 @@ local function clean_game_name(name)
     return s
 end
 
+local function needs_english_name(name)
+    local s = fold_latin(clean_game_name(name))
+    s = s:gsub("\194[\128-\191]", ""):gsub("\226[\128-\131][\128-\191]", "")
+    if s:find("[\128-\255]") then return true end
+    local _, letters = s:gsub("%a", "")
+    return letters < 4
+end
+
 local function name_variants(game_name)
     local variants, seen = {}, {}
     local function add(v)
@@ -549,6 +593,7 @@ local function name_variants(game_name)
     local cleaned = clean_game_name(game_name)
     add(cleaned)
     add(cleaned:match("^(.-)%s*:") or cleaned:match("^(.-)%s+%-%s"))
+    add(cleaned:match(":%s*(.+)$"))
     add((tostring(game_name):gsub("\226\132\162", ""):gsub("\194\174", ""):gsub("\194\169", "")))
     return variants
 end
@@ -566,18 +611,73 @@ local GOOD_WORDS = {
 }
 
 local BAD_WORDS = {
-    "remix", "cover", "slowed", "reverb", "nightcore", "8d", "bass boosted",
+    "remix", "cover", "covers", "slowed", "reverb", "nightcore", "8d", "bass boosted",
     "1 hour", "10 hours", "live", "reaction", "piano", "guitar", "violin",
-    "metal version", "lofi", "lo fi", "shorts", "tutorial", "how to", "ranking",
+    "rock version", "metal version", "orchestral version", "acoustic version",
+    "lofi", "lo fi", "shorts", "tutorial", "how to", "ranking",
+    "music box", "8 bit", "16 bit", "chiptune", "acapella", "karaoke", "type beat",
+    "sped up", "fan made", "fanmade", "megamix", "medley", "mashup", "gameplay",
+    "playthrough", "walkthrough", "let s play", "college assignment",
 }
 
-local function score_candidate(c, game_name)
+local ROMAN_VALUE = {
+    v = 5, x = 10, ii = 2, iii = 3, iv = 4, vi = 6, vii = 7, viii = 8, ix = 9,
+    xi = 11, xii = 12, xiii = 13, xiv = 14, xv = 15, xvi = 16, xvii = 17, xviii = 18, xix = 19, xx = 20,
+}
+
+local NUMBER_LABELS = {
+    part = true, vol = true, volume = true, episode = true, ep = true, track = true,
+    disc = true, disk = true, cd = true, side = true, act = true, chapter = true,
+    season = true, level = true, stage = true, update = true, world = true, dlc = true,
+}
+
+local SEQUEL_PHRASES = { " sequel ", " prequel ", " pre sequel ", " presequel " }
+
+local RIPPER_PREFIXES = { "yt1s%.com", "y2mate%.com", "y2mate%.nu", "ytmp3%.cc", "ytmp3%.nu" }
+local TITLE_EXTS = { mp3 = true, wav = true, m4a = true, flac = true, ogg = true, opus = true, webm = true, wma = true, aac = true }
+
+local function clean_title(text)
+    local s = tostring(text or "")
+    local low = s:lower()
+    for _, p in ipairs(RIPPER_PREFIXES) do
+        local rest = low:match("^%s*" .. p .. "%s*%-%s*(.+)$")
+        if rest then
+            s = s:sub(#s - #rest + 1)
+            break
+        end
+    end
+    local stem, ext = s:match("^(.-)%.([%w]+)$")
+    if stem and TITLE_EXTS[ext:lower()] then s = stem end
+    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local GENERIC_WORDS = {
+    the = true, ["and"] = true, of = true, a = true, s = true, official = true, original = true, ost = true,
+    game = true, video = true, hd = true, remastered = true, ps2 = true, ps3 = true, ps4 = true, ps5 = true,
+    pc = true, xbox = true, switch = true, nintendo = true,
+}
+
+local function is_filler(w, game_values, known)
+    if known[w] then return true end
+    if GENERIC_WORDS[w] then return true end
+    local n = w:match("^%d+$") and tonumber(w)
+    return n ~= nil and (n == 1 or ((n >= 1900 and n <= 2099) or game_values[n] == true))
+end
+
+local function score_candidate(c, game_name, full_name)
     local title = norm_words(c.title or "")
+    local game_norm = norm_words(game_name)
+    local full_norm = full_name and norm_words(full_name) or game_norm
     local score = 0
     local words, hits = 0, 0
-    for w in norm_words(game_name):gmatch("%S+") do
+    local game_tokens, game_values, known = {}, {}, {}
+    for w in game_norm:gmatch("%S+") do
         words = words + 1
         if title:find(" " .. w .. " ", 1, true) then hits = hits + 1 end
+        game_tokens[w] = true
+        known[w] = true
+        local v = w:match("^%d+$") and tonumber(w) or ROMAN_VALUE[w]
+        if v then game_values[v] = true end
     end
     c.words = words
     c.hits = hits
@@ -585,7 +685,16 @@ local function score_candidate(c, game_name)
         score = score + math.floor(60 * hits / words)
         if hits == words then score = score + 40 end
     end
-    local needle = norm_words(game_name):match("^%s*(.-)%s*$")
+    if full_norm ~= game_norm then
+        local full_words, full_hits = 0, 0
+        for w in full_norm:gmatch("%S+") do
+            full_words = full_words + 1
+            known[w] = true
+            if title:find(" " .. w .. " ", 1, true) then full_hits = full_hits + 1 end
+        end
+        if full_words > 0 then score = score + math.floor(15 * full_hits / full_words) end
+    end
+    local needle = game_norm:match("^%s*(.-)%s*$")
     if needle ~= "" and title:find(needle, 1, true) then
         score = score + 45
         c.exact = true
@@ -593,6 +702,21 @@ local function score_candidate(c, game_name)
             score = score + 25
             c.start = true
         end
+        local name_at = title:find(needle, 1, true)
+        local keyword_at = #title
+        for _, g in ipairs(GOOD_WORDS) do
+            local p = title:find(" " .. g[1] .. " ", name_at + #needle - 1, true)
+            if p and p < keyword_at then keyword_at = p end
+        end
+        local extra = 0
+        for w in title:sub(1, name_at - 1):gmatch("%S+") do
+            if not is_filler(w, game_values, known) then extra = extra + 1 end
+        end
+        for w in title:sub(name_at + #needle, keyword_at):gmatch("%S+") do
+            if not is_filler(w, game_values, known) then extra = extra + 1 end
+        end
+        if extra > 3 then extra = 3 end
+        score = score - 20 * extra
     elseif words >= 2 and hits < words then
         score = score - math.floor(150 * (words - hits) / words)
     end
@@ -604,13 +728,24 @@ local function score_candidate(c, game_name)
     elseif (tonumber(c.plays) or 0) >= 5000 then
         score = score + 5
     end
-    local game_nums = {}
-    for w in norm_words(game_name):gmatch("%S+") do
-        if w:match("^%d+$") then game_nums[w] = true end
+    if c.hls_api and not c.stream_api then score = score - 4 end
+    local marks, prev = 0, ""
+    for w in title:gmatch("%S+") do
+        if not game_tokens[w] and not NUMBER_LABELS[prev] then
+            local v = w:match("^%d+$") and tonumber(w) or ROMAN_VALUE[w]
+            if v and v >= 2 and v <= 99 and not game_values[v] then marks = marks + 1 end
+        end
+        prev = w
     end
-    for num in title:gmatch("%s(%d+)%f[%s]") do
-        local n = tonumber(num)
-        if n and n <= 50 and not game_nums[num] then score = score - 25 end
+    for _, phrase in ipairs(SEQUEL_PHRASES) do
+        if title:find(phrase, 1, true) and not game_norm:find(phrase, 1, true) then
+            marks = marks + 1
+            break
+        end
+    end
+    if marks > 0 then
+        score = score - 25 * marks
+        c.sequel = true
     end
     for _, g in ipairs(GOOD_WORDS) do
         if title:find(" " .. g[1] .. " ", 1, true) then
@@ -620,7 +755,10 @@ local function score_candidate(c, game_name)
         end
     end
     for _, b in ipairs(BAD_WORDS) do
-        if title:find(" " .. b .. " ", 1, true) then score = score - 100 end
+        if title:find(" " .. b .. " ", 1, true) then
+            score = score - 100
+            c.bad = true
+        end
     end
     local sec = c.seconds
     if not sec then score = score - 10
@@ -631,9 +769,17 @@ local function score_candidate(c, game_name)
     return score
 end
 
-local function order_candidates(candidates, game_name)
-    for _, c in ipairs(candidates) do c.score = score_candidate(c, game_name) end
+local function candidate_rank(c)
+    if c.bad then return 2 end
+    if c.sequel then return 1 end
+    return 0
+end
+
+local function order_candidates(candidates, game_name, full_name)
+    for _, c in ipairs(candidates) do c.score = score_candidate(c, game_name, full_name) end
     table.sort(candidates, function(a, b)
+        local ra, rb = candidate_rank(a), candidate_rank(b)
+        if ra ~= rb then return ra < rb end
         if (a.score or 0) ~= (b.score or 0) then return (a.score or 0) > (b.score or 0) end
         if (a.exact or false) ~= (b.exact or false) then return (a.exact or false) end
         if (a.plays or 0) ~= (b.plays or 0) then return (a.plays or 0) > (b.plays or 0) end
@@ -1115,6 +1261,11 @@ local function sc_fetch_client_id()
     return nil, "sc_no_client_id"
 end
 
+local function error_code(err)
+    local text = tostring(err or ""):gsub("https?://[^%s()]+", "url"):gsub("[%c]+", " ")
+    return (text:sub(1, 80):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 local function sc_api(path_and_query)
     if not http_available() then return nil, "http_module_missing" end
     if not sc_client_id then
@@ -1124,37 +1275,159 @@ local function sc_api(path_and_query)
     end
     local sep = path_and_query:find("?", 1, true) and "&" or "?"
     local url = "https://api-v2.soundcloud.com" .. path_and_query .. sep .. "client_id=" .. sc_client_id
-    local resp = http.request(url, { user_agent = SC_UA })
+    local resp, err = http.request(url, { user_agent = SC_UA })
     if resp and (resp.status == 401 or resp.status == 403) then
         local cid = sc_fetch_client_id()
         if cid then
             sc_client_id = cid
             url = "https://api-v2.soundcloud.com" .. path_and_query .. sep .. "client_id=" .. sc_client_id
-            resp = http.request(url, { user_agent = SC_UA })
+            resp, err = http.request(url, { user_agent = SC_UA })
         end
     end
     if not resp or resp.status ~= 200 or not resp.body then
-        return nil, "sc_api_failed_" .. tostring(resp and resp.status)
+        return nil, "sc_api_failed_" .. error_code(err or (resp and resp.status) or "no_response")
     end
     return safe_decode(cap_body(resp.body)), nil
 end
 
 local SC_MIN_SCORE = 30
 local SC_MAX_TRIES = 5
+local HLS_PART_FILE = join(DATA_DIR, "hls_part")
+local HLS_MAX_PARTS = 600
+local HLS_MAX_BYTES = 96 * 1024 * 1024
+
+local function read_u32(s, pos)
+    local a, b, c, d = s:byte(pos, pos + 3)
+    if not d then return nil end
+    return ((a * 256 + b) * 256 + c) * 256 + d
+end
+
+local function be_bytes(n, count)
+    local out = {}
+    for i = count, 1, -1 do
+        out[i] = string.char(math.floor(n) % 256)
+        n = math.floor(n / 256)
+    end
+    return table.concat(out)
+end
+
+local function parse_fragment(data)
+    local pos, media, scale, duration, has_moof = 1, {}, nil, nil, false
+    while pos + 7 <= #data do
+        local size = read_u32(data, pos)
+        local kind = data:sub(pos + 4, pos + 7)
+        if not size or size < 8 or pos - 1 + size > #data or kind == "moov" then return nil end
+        if kind == "sidx" then
+            local body = pos + 8
+            local ref = body + (data:byte(body) == 1 and 20 or 16)
+            local hi, lo = data:byte(ref + 10, ref + 11)
+            scale = read_u32(data, body + 8)
+            duration = (hi * 256 + lo == 1) and read_u32(data, ref + 16) or nil
+        end
+        if kind == "moof" then has_moof = true end
+        if kind ~= "styp" and kind ~= "sidx" then media[#media + 1] = data:sub(pos, pos + size - 1) end
+        pos = pos + size
+    end
+    if pos - 1 ~= #data or not has_moof or not scale or not duration or duration <= 0 then return nil end
+    return table.concat(media), scale, duration
+end
+
+local function download_hls(key, api_url)
+    if not fs or not http or not http.download then return nil, "download_unsupported" end
+    local sep = api_url:find("?", 1, true) and "&" or "?"
+    local resp = http.request(api_url .. sep .. "client_id=" .. tostring(sc_client_id), { user_agent = SC_UA, timeout = 20 })
+    local meta = (resp and resp.status == 200 and resp.body) and safe_decode(cap_body(resp.body)) or nil
+    if type(meta) ~= "table" or type(meta.url) ~= "string" then return nil, "hls_no_playlist" end
+    local playlist_url = meta.url
+    local pl = http.request(playlist_url, { user_agent = SC_UA, timeout = 20 })
+    local body = (pl and pl.status == 200 and pl.body) or ""
+    local base = playlist_url:match("^(https?://.+/)[^/]*$") or ""
+    local part_urls = {}
+    local init_url = body:match('#EXT%-X%-MAP:URI="([^"]+)"')
+    if init_url then part_urls[#part_urls + 1] = init_url:match("^https?://") and init_url or (base .. init_url) end
+    for line in body:gmatch("[^\r\n]+") do
+        if line:sub(1, 1) ~= "#" then part_urls[#part_urls + 1] = line:match("^https?://") and line or (base .. line) end
+    end
+    if #part_urls == 0 or #part_urls > HLS_MAX_PARTS then return nil, "hls_bad_playlist" end
+    pcall(fs.create_directories, AUDIO_DIR)
+    local path = join(AUDIO_DIR, key .. ".m4a")
+    local chunks, refs = {}, {}
+    local scale, indexed = nil, init_url ~= nil
+    local first_fragment = init_url and 2 or 1
+    local total = 0
+    for i, u in ipairs(part_urls) do
+        local result = http.download(u, HLS_PART_FILE, { timeout = 60, user_agent = SC_UA })
+        local bytes = (result and result.success and result.status == 200 and tonumber(result.bytes_written)) or 0
+        local data = bytes > 0 and read_file(HLS_PART_FILE) or nil
+        pcall(os.remove, HLS_PART_FILE)
+        if not data or #data ~= bytes then return nil, "hls_part_failed_" .. tostring(i) end
+        total = total + bytes
+        if total > HLS_MAX_BYTES then return nil, "hls_too_large" end
+        local part = data
+        if indexed and i >= first_fragment then
+            local media, part_scale, duration = parse_fragment(data)
+            if media and (not scale or scale == part_scale) then
+                scale, part = part_scale, media
+                refs[#refs + 1] = { #media, duration }
+            else
+                indexed = false
+            end
+        end
+        chunks[#chunks + 1] = part
+    end
+    if indexed and #refs > 0 then
+        local index = { be_bytes(40 + 12 * #refs, 4), "sidx", "\1\0\0\0", be_bytes(1, 4), be_bytes(scale, 4), string.rep("\0", 18), be_bytes(#refs, 2) }
+        for _, r in ipairs(refs) do
+            index[#index + 1] = be_bytes(r[1], 4) .. be_bytes(r[2], 4) .. "\144\0\0\0"
+        end
+        table.insert(chunks, first_fragment, table.concat(index))
+    end
+    local out = io.open(path, "wb")
+    if not out then return nil, "hls_write_failed" end
+    local written = true
+    for _, chunk in ipairs(chunks) do
+        if not out:write(chunk) then
+            written = false
+            break
+        end
+    end
+    out:close()
+    if not written or total < 16384 then
+        pcall(os.remove, path)
+        return nil, "hls_write_failed"
+    end
+    for _, e in ipairs(AUDIO_EXTS) do
+        if e ~= "m4a" then pcall(fs.remove, join(AUDIO_DIR, key .. "." .. e)) end
+    end
+    local valid, head = looks_like_audio(path)
+    if not valid then
+        pcall(os.remove, path)
+        logger:warn("hls result is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(total) .. ")")
+        return nil, "not_audio"
+    end
+    return key .. ".m4a", nil
+end
 
 local function sc_collect_candidates(query, candidates, seen)
     local data, err = sc_api("/search/tracks?q=" .. url_encode(query) .. "&limit=25")
     if not data or type(data.collection) ~= "table" then return nil, err or "sc_search_failed" end
     for _, t in ipairs(data.collection) do
         if type(t) == "table" then
-            local prog = nil
+            local prog, hls, hls_rank = nil, nil, 0
             local media = t.media or {}
             for _, tr in ipairs(media.transcodings or {}) do
                 local fmt = tr.format or {}
-                if fmt.protocol == "progressive" and tr.url then prog = tr.url break end
+                if tr.url and fmt.protocol == "progressive" then
+                    prog = tr.url
+                elseif tr.url and fmt.protocol == "hls" and tr.preset ~= "abr_sq" then
+                    local rank = tr.preset == "aac_160k" and 2 or 1
+                    if rank > hls_rank then
+                        hls, hls_rank = tr.url, rank
+                    end
+                end
             end
-            if prog then
-                local title = tostring(t.title or "")
+            if prog or hls then
+                local title = clean_title(t.title)
                 local dedup = norm_words(title)
                 if not seen[dedup] then
                     seen[dedup] = true
@@ -1162,6 +1435,7 @@ local function sc_collect_candidates(query, candidates, seen)
                         title = title,
                         seconds = math.floor((tonumber(t.duration) or 0) / 1000),
                         stream_api = prog,
+                        hls_api = hls,
                         genre = tostring(t.genre or ""),
                         plays = tonumber(t.playback_count) or 0,
                     }
@@ -1172,7 +1446,7 @@ local function sc_collect_candidates(query, candidates, seen)
     return true
 end
 
-local function sc_resolve(game_name, key, exclude_set, dl_base)
+local function sc_resolve(game_name, key, exclude_set, dl_base, full_name)
     dl_base = dl_base or key
     if not http_available() then return nil, "http_module_missing" end
     local queries = { game_name .. (settings.search_suffix or "") }
@@ -1184,25 +1458,81 @@ local function sc_resolve(game_name, key, exclude_set, dl_base)
         if not ok then last_err = err end
     end
     if #candidates == 0 then return nil, last_err or "sc_no_results" end
-    order_candidates(candidates, game_name)
+    order_candidates(candidates, game_name, full_name)
     local tried = 0
     for _, c in ipairs(candidates) do
-        if tried >= SC_MAX_TRIES or (c.score or 0) < SC_MIN_SCORE then break end
+        if tried >= SC_MAX_TRIES then break end
         local confident = c.exact or ((c.words or 0) > 0 and (c.hits or 0) / c.words >= 0.6)
-        if not (confident and c.theme) then break end
-        if not is_excluded(exclude_set, c.title) then
+        if (c.score or 0) >= SC_MIN_SCORE and confident and c.theme and not is_excluded(exclude_set, c.title) then
             tried = tried + 1
-            local sep = c.stream_api:find("?", 1, true) and "&" or "?"
-            local resp = http.request(c.stream_api .. sep .. "client_id=" .. tostring(sc_client_id), { user_agent = SC_UA })
-            local meta = (resp and resp.status == 200 and resp.body) and safe_decode(cap_body(resp.body)) or nil
-            if meta and type(meta.url) == "string" then
-                local file, dl_err = download_file(dl_base, "mp3", meta.url, SC_UA)
-                if file then return { file = file, title = c.title }, nil end
-                logger:warn("sc download failed: " .. tostring(dl_err))
+            local file, dl_err
+            if c.stream_api then
+                local sep = c.stream_api:find("?", 1, true) and "&" or "?"
+                local resp = http.request(c.stream_api .. sep .. "client_id=" .. tostring(sc_client_id), { user_agent = SC_UA })
+                local meta = (resp and resp.status == 200 and resp.body) and safe_decode(cap_body(resp.body)) or nil
+                if meta and type(meta.url) == "string" then
+                    file, dl_err = download_file(dl_base, "mp3", meta.url, SC_UA)
+                end
+            elseif c.hls_api then
+                file, dl_err = download_hls(dl_base, c.hls_api)
             end
+            if file then return { file = file, title = c.title }, nil end
+            if dl_err then logger:warn("sc download failed: " .. tostring(dl_err)) end
         end
     end
     return nil, "sc_no_good_match"
+end
+
+local NAMES_RETRY_TTL = 600
+
+local function fetch_english_name(key)
+    if not http_available() then return nil, "http_module_missing" end
+    local url = "https://store.steampowered.com/api/appdetails?appids=" .. url_encode(key) .. "&l=english&filters=basic"
+    local resp, err = http.request(url, { method = "GET", timeout = 10, user_agent = BROWSER_UA, headers = { ["accept-language"] = "en-US,en;q=0.9" } })
+    if not resp or resp.status ~= 200 or not resp.body then
+        return nil, "store_failed_" .. tostring(err or (resp and resp.status) or "no_response")
+    end
+    local data = safe_decode(cap_body(resp.body))
+    local item = type(data) == "table" and data[key] or nil
+    local detail = type(item) == "table" and item.data or nil
+    if type(detail) ~= "table" then return nil, "store_no_data" end
+    if detail.steam_appid ~= nil and tostring(detail.steam_appid) ~= key then return nil, "store_appid_mismatch" end
+    local name = type(detail.name) == "string" and sanitize_text(detail.name, 120) or ""
+    if name == "" or needs_english_name(name) then return nil, "store_unusable_name" end
+    return name, nil
+end
+
+local function search_name_for(key, game_name)
+    if not needs_english_name(game_name) then return game_name end
+    local entry = app_names[key]
+    if type(entry) == "table" then
+        if type(entry.name) == "string" and entry.name ~= "" then return entry.name end
+        if (os.time() - (tonumber(entry.ts) or 0)) < NAMES_RETRY_TTL then return game_name end
+    end
+    local name, err = fetch_english_name(key)
+    if name then
+        app_names[key] = { name = name, ts = os.time() }
+    else
+        app_names[key] = { ts = os.time() }
+        logger:warn("english name lookup failed for " .. tostring(key) .. ": " .. tostring(err))
+    end
+    save_app_names()
+    return name or game_name
+end
+
+local FINAL_MISS = {
+    no_local_audio = true, local_excluded = true, local_unsupported = true,
+    khinsider_no_album = true, khinsider_no_tracks = true,
+    ia_no_items = true, ia_no_match = true, ia_no_tracks = true, ia_excluded = true, ia_no_files = true,
+    sc_no_results = true, sc_no_good_match = true,
+}
+
+local function transient_miss(...)
+    for i = 1, select("#", ...) do
+        local code = select(i, ...)
+        if code ~= nil and code ~= "" and not FINAL_MISS[code] then return true end
+    end
+    return false
 end
 
 local resolve_busy = false
@@ -1277,8 +1607,9 @@ end
         
         local entry = cache[key]
         local NOT_FOUND_TTL = 6 * 3600
+        local NOT_FOUND_RETRY_TTL = 600
     if not force_refresh and not rerolling and entry and entry.not_found then
-    if (os.time() - (entry.ts or 0)) < NOT_FOUND_TTL then
+    if (os.time() - (entry.ts or 0)) < (entry.retry and NOT_FOUND_RETRY_TTL or NOT_FOUND_TTL) then
         local fb = try_fallback()
         if fb then return fb end
         return json.encode({ ok = false, error = "not_found_cached" })
@@ -1299,10 +1630,19 @@ end
             target_slot = (entry and entry.slot == "b") and "a" or "b"
         end
         local dl_base = target_slot == "b" and (key .. "_b") or key
-        local variants = name_variants(game_name)
-        local ok_stage, r = pcall(local_resolve, game_name, key, exclude_set, dl_base)
-        if not ok_stage then r = nil end
-        local kh_err
+        local search_name = search_name_for(key, game_name)
+        local variants = name_variants(search_name)
+        local local_names = { search_name }
+        local subtitle = clean_game_name(search_name):match(":%s*(.+)$")
+        if subtitle and #subtitle > 2 then local_names[#local_names + 1] = subtitle end
+        local r, kh_err, ok_stage
+        for _, q in ipairs(local_names) do
+            local ok_local, found = pcall(local_resolve, q, key, exclude_set, dl_base)
+            if ok_local and found and found.file then
+                r = found
+                break
+            end
+        end
         if not (r and r.file) then
             for _, q in ipairs(variants) do
                 ok_stage, r, kh_err = pcall(khinsider_resolve, q, key, exclude_set, dl_base)
@@ -1312,13 +1652,13 @@ end
         end
         local ia_err
         if not (r and r.file) then
-            ok_stage, r, ia_err = pcall(ia_resolve, game_name, key, exclude_set, dl_base)
+            ok_stage, r, ia_err = pcall(ia_resolve, search_name, key, exclude_set, dl_base)
             if not ok_stage then r = nil end
         end
         if not (r and r.file) then
             local sc_err
             for _, q in ipairs(variants) do
-                ok_stage, r, sc_err = pcall(sc_resolve, q, key, exclude_set, dl_base)
+                ok_stage, r, sc_err = pcall(sc_resolve, q, key, exclude_set, dl_base, search_name)
                 if ok_stage and r and r.file then break end
                 r = nil
             end
@@ -1326,7 +1666,7 @@ end
 local err_code = sc_err or kh_err or "not_found"
 if rerolling then err_code = "no_alternative" end
 if not rerolling then
-    cache[key] = { not_found = true, ts = os.time() }
+    cache[key] = { not_found = true, ts = os.time(), retry = transient_miss(kh_err, ia_err, sc_err) or nil }
     save_cache()
 end
 local fb = try_fallback()
@@ -1439,7 +1779,32 @@ function set_ignored(app_id, value)
     return json.encode({ ok = true })
 end
 
+local SESSION_TTL = 600
+
+local function prune_sessions(sessions)
+    local now = os.time()
+    for key, s in pairs(sessions) do
+        if type(s) ~= "table" or now - (tonumber(s.ts) or 0) > SESSION_TTL then sessions[key] = nil end
+    end
+end
+
+local function start_session(sessions, key)
+    prune_sessions(sessions)
+    sessions[key] = { parts = {}, bytes = 0, ts = os.time() }
+end
+
+local function get_session(sessions, key)
+    local s = sessions[key]
+    if type(s) == "table" and os.time() - (tonumber(s.ts) or 0) <= SESSION_TTL then
+        s.ts = os.time()
+        return s
+    end
+    sessions[key] = nil
+    return nil
+end
+
 local upload_sessions = {}
+local import_sessions = {}
 
 local function sync_custom_backup()
     if not fs then return end
@@ -1537,7 +1902,7 @@ end
 function set_custom_music_begin(app_id)
     local key = tostring(app_id)
     if key == "" or key == "nil" then return json.encode({ ok = false, error = "missing_app_id" }) end
-    upload_sessions[key] = { parts = {}, bytes = 0 }
+    start_session(upload_sessions, key)
     return json.encode({ ok = true })
 end
 
@@ -1548,7 +1913,7 @@ end
 ---@return string JSON { ok }
 function set_custom_music_chunk(app_id, chunk)
     local key = tostring(app_id)
-    local s = upload_sessions[key]
+    local s = get_session(upload_sessions, key)
     if not s then return json.encode({ ok = false, error = "no_session" }) end
     local part = tostring(chunk or "")
     s.bytes = s.bytes + #part
@@ -1567,7 +1932,7 @@ end
 function set_custom_music_finish(app_id, ext, title_b64, name_b64)
     local ok, result = pcall(function()
         local key = tostring(app_id)
-        local s = upload_sessions[key]
+        local s = get_session(upload_sessions, key)
         if not s then return json.encode({ ok = false, error = "no_session" }) end
         local data = table.concat(s.parts)
         upload_sessions[key] = nil
@@ -1608,7 +1973,7 @@ local FALLBACK_FILE = "fallback.mp3"
 ---Start a chunked default-song upload.
 ---@return string JSON { ok }
 function set_fallback_begin()
-    upload_sessions["__fallback__"] = { parts = {}, bytes = 0 }
+    start_session(upload_sessions, "__fallback__")
     return json.encode({ ok = true })
 end
 
@@ -1617,7 +1982,7 @@ end
 ---@param chunk string base64 fragment
 ---@return string JSON { ok }
 function set_fallback_chunk(chunk)
-    local s = upload_sessions["__fallback__"]
+    local s = get_session(upload_sessions, "__fallback__")
     if not s then return json.encode({ ok = false, error = "no_session" }) end
     local part = tostring(chunk or "")
     s.bytes = s.bytes + #part
@@ -1632,7 +1997,7 @@ end
 ---@return string JSON { ok, title }
 function set_fallback_finish(title_b64)
     local ok, result = pcall(function()
-        local s = upload_sessions["__fallback__"]
+        local s = get_session(upload_sessions, "__fallback__")
         if not s then return json.encode({ ok = false, error = "no_session" }) end
         local data = table.concat(s.parts)
         upload_sessions["__fallback__"] = nil
@@ -1787,22 +2152,10 @@ local function restore_collection_from(path)
 end
 
 ---@ffi
----Import a collection file previously written into the backup folder.
----@return string JSON { ok, files }
-function import_collection()
-    return run_io("import_collection", function()
-        if not fs then return json.encode({ ok = false, error = "fs_unsupported" }) end
-        return restore_collection_from(join(CUSTOM_BACKUP_DIR, COLLECTION_NAME))
-    end)
-end
-
-local import_sessions = {}
-
----@ffi
 ---Start a chunked collection-file upload.
 ---@return string JSON { ok }
 function import_data_begin()
-    import_sessions["__imp__"] = { parts = {}, bytes = 0 }
+    start_session(import_sessions, "__imp__")
     return json.encode({ ok = true })
 end
 
@@ -1811,7 +2164,7 @@ end
 ---@param chunk string base64 fragment
 ---@return string JSON { ok }
 function import_data_chunk(chunk)
-    local s = import_sessions["__imp__"]
+    local s = get_session(import_sessions, "__imp__")
     if not s then return json.encode({ ok = false, error = "no_session" }) end
     local part = tostring(chunk or "")
     s.bytes = s.bytes + #part
@@ -1825,7 +2178,7 @@ end
 ---@return string JSON { ok, files }
 function import_data_finish()
     local ok, result = pcall(function()
-        local s = import_sessions["__imp__"]
+        local s = get_session(import_sessions, "__imp__")
         if not s then return json.encode({ ok = false, error = "no_session" }) end
         local data = base64_decode(table.concat(s.parts))
         import_sessions["__imp__"] = nil
@@ -1858,14 +2211,6 @@ function set_setting(key, value)
     settings[key] = value
     if not write_file_atomic(CONFIG_FILE, json.encode(settings)) then return json.encode({ ok = false, error = "write_failed" }) end
     return json.encode({ ok = true })
-end
-
-local function file_size(path)
-    local f = io.open(path, "rb")
-    if not f then return 0 end
-    local size = f:seek("end") or 0
-    f:close()
-    return size
 end
 
 local function audio_dir_sizes()
@@ -1980,21 +2325,39 @@ local MUSIC_BUTTON_PATCH = {
     },
 }
 
-local function on_load()
+local function sweep_orphans()
+    if not (fs and fs.list and fs.remove) then return 0 end
+    local entries = fs.list(AUDIO_DIR)
+    if type(entries) ~= "table" then return 0 end
+    local kept = {}
+    for _, entry in pairs(cache) do
+        if type(entry) == "table" and type(entry.file) == "string" then kept[entry.file] = true end
+    end
+    local removed = 0
+    for _, e in ipairs(entries) do
+        local name = tostring(e.name or "")
+        if e.is_file and not kept[name] and (name:match("^%d+%.%w+$") or name:match("^%d+_b%.%w+$")) then
+            pcall(fs.remove, join(AUDIO_DIR, name))
+            removed = removed + 1
+        end
+    end
+    return removed
+end
+
+local function run_boot()
     pcall(migrate_all_data)
     local prev_boot = tonumber(read_file(BOOT_MARKER) or "") or 0
     if prev_boot >= 1 then
-        pcall(os.remove, CACHE_FILE)
         pcall(os.remove, RESOLVE_MARKER)
-        if prev_boot >= 2 then
-            local cdata = read_file(CUSTOM_FILE)
-            if cdata and cdata ~= "" then write_file(CUSTOM_FILE .. ".bak", cdata) end
-        end
-        pcall(function() logger:warn("previous boot did not finish (attempt " .. prev_boot .. "); reset cache") end)
+        pcall(function() logger:warn("previous boot did not finish (attempt " .. prev_boot .. ")") end)
     end
     write_file(BOOT_MARKER, tostring(prev_boot + 1))
     load_state()
-    restore_custom_backup()
+    pcall(restore_custom_backup)
+    local ok_sweep, removed = pcall(sweep_orphans)
+    if ok_sweep and (tonumber(removed) or 0) > 0 then
+        pcall(function() logger:warn("removed " .. tostring(removed) .. " orphaned track file(s)") end)
+    end
     local prev = read_file(RESOLVE_MARKER)
     if prev and prev ~= "" then
         cache[prev] = nil
@@ -2003,8 +2366,13 @@ local function on_load()
         pcall(function() logger:warn("cleared cache after previous crash for app " .. prev) end)
     end
     pcall(os.remove, BOOT_MARKER)
-    millennium.ready()
-    cleanup_legacy_worker()
+end
+
+local function on_load()
+    local ok, err = pcall(run_boot)
+    if not ok then pcall(function() logger:warn("boot failed: " .. tostring(err)) end) end
+    pcall(millennium.ready)
+    pcall(cleanup_legacy_worker)
 end
 
 local function on_unload()

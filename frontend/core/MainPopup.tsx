@@ -3,7 +3,7 @@ import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, Dialog
 import { MdMusicNote, MdSkipNext, MdStop, MdCheckCircle, MdSettings, MdLibraryMusic, MdDownload, MdSearch, MdSportsEsports, MdUploadFile, MdDeleteOutline } from 'react-icons/md';
 import { warn } from './log';
 import { t, setLocalizationEnabled } from './i18n';
-import { getBackendSettings, setBackendSetting, getCacheInfo, getCustomList, clearFallbackMusic, exportCollection, importCollection } from './api';
+import { getBackendSettings, setBackendSetting, getCacheInfo, getCustomList, clearFallbackMusic, exportCollection } from './api';
 import { readFileBase64 } from './base64';
 import { ACCEPT_EXTS, MAX_UPLOAD_BYTES, uploadCustomMusic, uploadFallbackMusic, importCollectionFile } from '../settings/library';
 import {
@@ -22,25 +22,18 @@ const formatLimit = (sec: number) => {
   return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${s}s`;
 };
 
-type TabId = 'nowplaying' | 'settings' | 'cache' | 'library';
+const SETTING_SAVE_DELAY = 400;
+const settingSaves: Record<string, number> = {};
 
-const TAB_CSS = `
-.gts-row-actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  align-self: stretch;
-}
-.gts-tab-count {
-  font-size: 10px;
-  font-weight: 600;
-  opacity: 0.7;
-  background: rgba(255,255,255,0.12);
-  border-radius: 8px;
-  padding: 1px 6px;
-}
-`;
+const saveSettingLater = (key: string, value: string | number | boolean) => {
+  if (settingSaves[key] !== undefined) window.clearTimeout(settingSaves[key]);
+  settingSaves[key] = window.setTimeout(() => {
+    delete settingSaves[key];
+    void setBackendSetting(key, value).catch(e => warn(`save ${key} failed`, e));
+  }, SETTING_SAVE_DELAY);
+};
+
+type TabId = 'nowplaying' | 'settings' | 'cache' | 'library';
 
 const tabStyle = (active: boolean): React.CSSProperties => ({
   padding: '9px 16px',
@@ -71,12 +64,22 @@ function NowPlayingTab(): React.JSX.Element {
     event.target.value = '';
     const appId = ctx.appId;
     if (!file || appId == null) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setCustomError(t('“{file}” is too large (maximum 50 MB).', { file: file.name }));
+      return;
+    }
     setSavingFallback(true);
+    setCustomError(null);
     try {
       const response = await uploadFallbackMusic(file.name, await readFileBase64(file));
-      if (response?.ok) void reapplyForApp(appId);
+      if (!response?.ok) {
+        setCustomError(t('Couldn’t set default song: {error}.', { error: response?.error ?? 'unknown error' }));
+        return;
+      }
+      void reapplyForApp(appId);
     } catch (e) {
       warn('set fallback failed', e);
+      setCustomError(t('Something went wrong while saving the file.'));
     } finally {
       setSavingFallback(false);
     }
@@ -104,7 +107,7 @@ function NowPlayingTab(): React.JSX.Element {
     const gameName = ctx.gameName;
     if (!file || appId == null || !gameName) return;
     if (file.size > MAX_UPLOAD_BYTES) {
-      setCustomError(`"${file.name}" is too large (maximum 50 MB).`);
+      setCustomError(t('“{file}” is too large (maximum 50 MB).', { file: file.name }));
       return;
     }
     setSavingCustom(true);
@@ -112,7 +115,7 @@ function NowPlayingTab(): React.JSX.Element {
     try {
       const response = await uploadCustomMusic(appId, gameName, file.name, await readFileBase64(file));
       if (!response?.ok) {
-        setCustomError(`Couldn't set music: ${response?.error ?? 'unknown error'}.`);
+        setCustomError(t('Couldn’t set music: {error}.', { error: response?.error ?? 'unknown error' }));
         return;
       }
       try {
@@ -123,7 +126,7 @@ function NowPlayingTab(): React.JSX.Element {
       void reapplyForApp(appId);
     } catch (e) {
       warn('set custom failed', e);
-      setCustomError('Something went wrong while saving the file.');
+      setCustomError(t('Something went wrong while saving the file.'));
     } finally {
       setSavingCustom(false);
     }
@@ -269,6 +272,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
   const fallbackFileRef = useRef<HTMLInputElement | null>(null);
   const [collectionBusy, setCollectionBusy] = useState(false);
   const [collectionInfo, setCollectionInfo] = useState<string | null>(null);
+  const [fallbackError, setFallbackError] = useState<string | null>(null);
   const collectionFileRef = useRef<HTMLInputElement | null>(null);
   const [localizedUi, setLocalizedUi] = useState(state.settings.localized !== false);
 
@@ -330,10 +334,15 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     event.target.value = '';
     if (!file) return;
     setSavingFallback(true);
+    setFallbackError(null);
     try {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setFallbackError(t('“{file}” is too large (maximum 50 MB).', { file: file.name }));
+        return;
+      }
       const response = await uploadFallbackMusic(file.name, await readFileBase64(file));
       if (!response?.ok) {
-        warn('set fallback failed: ' + (response?.error ?? 'unknown'));
+        setFallbackError(t('Couldn’t set default song: {error}.', { error: response?.error ?? 'unknown error' }));
         return;
       }
       state.settings.fallback_file = 'fallback.mp3';
@@ -342,6 +351,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
       setFallbackSet(true);
     } catch (e) {
       warn('set fallback failed', e);
+      setFallbackError(t('Something went wrong while saving the file.'));
     } finally {
       setSavingFallback(false);
     }
@@ -388,7 +398,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     const vol = Math.max(0, Math.min(1, Math.round(p) / 100));
     setPercent(Math.round(vol * 100));
     state.settings.volume = vol;
-    void setBackendSetting('volume', vol).catch(e => warn('save volume failed', e));
+    saveSettingLater('volume', vol);
     const a = getAudioEl();
     if (a && !a.paused) a.volume = vol;
   };
@@ -397,7 +407,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     const v = Math.max(0, Math.min(5, Math.round(sec * 2) / 2));
     setFadeSec(v);
     state.settings.fade_seconds = v;
-    void setBackendSetting('fade_seconds', v).catch(e => warn('save fade failed', e));
+    saveSettingLater('fade_seconds', v);
   };
 
   const onLoop = (checked: boolean) => {
@@ -412,7 +422,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     const v = Math.max(0, Math.round(sec));
     setMaxSec(v);
     state.settings.max_seconds = v;
-    void setBackendSetting('max_seconds', v).catch(e => warn('save max_seconds failed', e));
+    saveSettingLater('max_seconds', v);
   };
 
   const onStopOnLaunch = (checked: boolean) => {
@@ -437,7 +447,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '16px', overflowY: 'auto', flex: 1, minHeight: 0 }}>
       <SliderField label={t("Music volume")} description={percent > 0 ? t('Background theme music volume.') : t('Theme music is muted.')} value={percent} min={0} max={100} step={1} showValue editableValue valueSuffix="%" onChange={onSlider} />
       <SliderField label={t("Fade duration")} description={fadeSec > 0 ? t('Music fades in and out over {sec}s when switching or leaving games.', { sec: fadeSec }) : t('Music switches instantly with no fade.')} value={fadeSec} min={0} max={5} step={0.5} showValue valueSuffix="s" onChange={onFade} />
-      <SliderField label={t("Song length limit")} description={maxSec > 0 ? (loop ? `The song restarts after ${formatLimit(maxSec)}.` : `The song stops after ${formatLimit(maxSec)}.`) : t('The full song plays.')} value={maxSec} min={0} max={300} step={5} showValue editableValue valueSuffix="s" onChange={onLimit} />
+      <SliderField label={t("Song length limit")} description={maxSec > 0 ? (loop ? t('The song restarts after {len}.', { len: formatLimit(maxSec) }) : t('The song stops after {len}.', { len: formatLimit(maxSec) })) : t('The full song plays.')} value={maxSec} min={0} max={300} step={5} showValue editableValue valueSuffix="s" onChange={onLimit} />
       <ToggleField label={t("Loop song")} description={loop ? t('The theme song repeats while you stay on the game page.') : t('The theme song plays once and stops.')} checked={loop} onChange={onLoop} />
       <ToggleField label={t("Manual song search")} description={manualSearch ? t('When a theme is found, use the skip button to pick a different song.') : t('Classic mode — just play the first theme found, no skip button.')} checked={manualSearch} onChange={onManualSearch} />
       <ToggleField label={t("Keep songs only after keeping")} description={confirmDl ? t('A found song is deleted if you leave the page without keeping it.') : t('Every found song stays in the download cache automatically.')} checked={confirmDl} onChange={onConfirmDl} />
@@ -450,6 +460,9 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
             ? t('Plays for games with no found theme. Current: {title}', { title: fallbackTitle })
             : t('Plays for games where no theme could be found.')}
         </div>
+        {fallbackError && (
+          <div style={{ color: 'var(--color-offline, #e05252)', fontSize: '12px', marginTop: 8 }}>{fallbackError}</div>
+        )}
         <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
           <DialogButtonSecondary disabled={savingFallback} onClick={() => fallbackFileRef.current?.click()}>
             {savingFallback ? t('Saving…') : fallbackSet ? t('Replace') : t('Choose file')}
@@ -508,15 +521,6 @@ export const MainPopupContent: React.FC = () => {
     })();
   }, []);
 
-  useEffect(() => {
-    const id = 'gts-popup-styles';
-    if (document.getElementById(id)) return;
-    const style = document.createElement('style');
-    style.id = id;
-    style.textContent = TAB_CSS;
-    document.head.appendChild(style);
-  }, []);
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <div key={uiTick} style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -530,10 +534,10 @@ export const MainPopupContent: React.FC = () => {
             {tab.icon}
             {t(tab.label)}
             {tab.id === 'library' && customCount != null && customCount > 0 && (
-              <span className="gts-tab-count">{customCount}</span>
+              <span>{customCount}</span>
             )}
             {tab.id === 'cache' && cacheCount != null && cacheCount > 0 && (
-              <span className="gts-tab-count">{cacheCount}</span>
+              <span>{cacheCount}</span>
             )}
           </DialogButton>
         ))}

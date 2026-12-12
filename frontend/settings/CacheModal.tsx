@@ -3,7 +3,7 @@ import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, Dialog
 import { warn } from '../core/log';
 import { base64ToUtf8 } from '../core/base64';
 import { clearAudioCache, clearCacheFor, getCacheList } from '../core/api';
-import { getCurrentAppId, getPendingConfirmAppId, resetPlayback, setGlobalCacheInfo, stopAudio, subscribeCacheList } from '../core/engine';
+import { forgetCurrent, getCurrentAppId, getPendingConfirmAppId, setGlobalCacheInfo, subscribeCacheList } from '../core/engine';
 import type { CacheItem } from '../core/types';
 import { getLibraryApps } from './library';
 import { t } from '../core/i18n';
@@ -72,10 +72,7 @@ export const CacheModalContent: React.FC = () => {
         setError(t('Could not remove this track.'));
         return;
       }
-      if (getCurrentAppId() === item.appid) {
-        stopAudio(0);
-        resetPlayback();
-      }
+      if (getCurrentAppId() === item.appid) forgetCurrent();
       setItems((previous) => {
         const next = (previous ?? []).filter((entry) => entry.appid !== item.appid);
         broadcast(next);
@@ -93,9 +90,13 @@ export const CacheModalContent: React.FC = () => {
     setClearingAll(true);
     setError(null);
     try {
-      await clearAudioCache();
-      stopAudio(0);
-      resetPlayback();
+      const raw = await clearAudioCache();
+      const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!response?.ok) {
+        setError(t('Could not clear downloaded music.'));
+        return;
+      }
+      forgetCurrent();
       setItems([]);
       broadcast([]);
     } catch (e) {
@@ -122,7 +123,7 @@ export const CacheModalContent: React.FC = () => {
         <div style={LIST_SCROLL}>
           {items === null && <DialogBodyText>{t('Loading…')}</DialogBodyText>}
           {items !== null && items.length === 0 && <DialogBodyText>{t('Auto-downloaded themes will appear here.')}</DialogBodyText>}
-          {items !== null && items.length > 0 && visible.length === 0 && <DialogBodyText>No tracks match “{query}”.</DialogBodyText>}
+          {items !== null && items.length > 0 && visible.length === 0 && <DialogBodyText>{t('No tracks match “{query}”.', { query })}</DialogBodyText>}
           {visible.map((item) => <CacheRow key={item.appid} item={item} busy={busyId === item.appid} onDelete={onDelete} />)}
         </div>
         {(items?.length ?? 0) > 0 && <DialogButton disabled={clearingAll} onClick={() => void onClearAll()}>{clearingAll ? t('Clearing…') : t('Clear all downloaded music')}</DialogButton>}

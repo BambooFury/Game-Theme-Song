@@ -106,5 +106,14 @@
   "Game Theme Song — music for this game": "Game Theme Song — Musik für dieses Spiel",
   "Interface language": "Oberflächensprache",
   "The plugin uses your Steam language.": "Das Plugin verwendet deine Steam-Sprache.",
-  "The plugin interface stays in English.": "Die Plugin-Oberfläche bleibt auf Englisch."
+  "The plugin interface stays in English.": "Die Plugin-Oberfläche bleibt auf Englisch.",
+  "Opens the music player and its settings.": "Öffnet den Musikplayer und seine Einstellungen.",
+  "Invalid collection file.": "Ungültige Sammlungsdatei.",
+  "Import failed.": "Import fehlgeschlagen.",
+  "Export": "Exportieren",
+  "Import": "Importieren",
+  "Open Game Theme Song": "Game Theme Song öffnen",
+  "Open": "Öffnen",
+  "Loading…": "Wird geladen…",
+  "Couldn’t set default song: {error}.": "Standardtitel konnte nicht festgelegt werden: {error}."
 }
