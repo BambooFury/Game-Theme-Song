@@ -114,5 +114,6 @@
   "Import": "Імпорт",
   "Open Game Theme Song": "Відкрити Game Theme Song",
   "Open": "Відкрити",
-  "Loading…": "Завантаження…"
+  "Loading…": "Завантаження…",
+  "Couldn’t set default song: {error}.": "Не вдалося вибрати пісню за замовчуванням: {error}."
 }

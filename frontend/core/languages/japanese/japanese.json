@@ -114,5 +114,6 @@
   "Import": "読み込み",
   "Open Game Theme Song": "Game Theme Song を開く",
   "Open": "開く",
-  "Loading…": "読み込み中…"
+  "Loading…": "読み込み中…",
+  "Couldn’t set default song: {error}.": "デフォルト曲を設定できませんでした：{error}。"
 }

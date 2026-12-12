@@ -71,12 +71,22 @@ function NowPlayingTab(): React.JSX.Element {
     event.target.value = '';
     const appId = ctx.appId;
     if (!file || appId == null) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setCustomError(t('“{file}” is too large (maximum 50 MB).', { file: file.name }));
+      return;
+    }
     setSavingFallback(true);
+    setCustomError(null);
     try {
       const response = await uploadFallbackMusic(file.name, await readFileBase64(file));
-      if (response?.ok) void reapplyForApp(appId);
+      if (!response?.ok) {
+        setCustomError(t('Couldn’t set default song: {error}.', { error: response?.error ?? 'unknown error' }));
+        return;
+      }
+      void reapplyForApp(appId);
     } catch (e) {
       warn('set fallback failed', e);
+      setCustomError(t('Something went wrong while saving the file.'));
     } finally {
       setSavingFallback(false);
     }
@@ -269,6 +279,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
   const fallbackFileRef = useRef<HTMLInputElement | null>(null);
   const [collectionBusy, setCollectionBusy] = useState(false);
   const [collectionInfo, setCollectionInfo] = useState<string | null>(null);
+  const [fallbackError, setFallbackError] = useState<string | null>(null);
   const collectionFileRef = useRef<HTMLInputElement | null>(null);
   const [localizedUi, setLocalizedUi] = useState(state.settings.localized !== false);
 
@@ -330,10 +341,15 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
     event.target.value = '';
     if (!file) return;
     setSavingFallback(true);
+    setFallbackError(null);
     try {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setFallbackError(t('“{file}” is too large (maximum 50 MB).', { file: file.name }));
+        return;
+      }
       const response = await uploadFallbackMusic(file.name, await readFileBase64(file));
       if (!response?.ok) {
-        warn('set fallback failed: ' + (response?.error ?? 'unknown'));
+        setFallbackError(t('Couldn’t set default song: {error}.', { error: response?.error ?? 'unknown error' }));
         return;
       }
       state.settings.fallback_file = 'fallback.mp3';
@@ -342,6 +358,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
       setFallbackSet(true);
     } catch (e) {
       warn('set fallback failed', e);
+      setFallbackError(t('Something went wrong while saving the file.'));
     } finally {
       setSavingFallback(false);
     }
@@ -450,6 +467,9 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
             ? t('Plays for games with no found theme. Current: {title}', { title: fallbackTitle })
             : t('Plays for games where no theme could be found.')}
         </div>
+        {fallbackError && (
+          <div style={{ color: 'var(--color-offline, #e05252)', fontSize: '12px', marginTop: 8 }}>{fallbackError}</div>
+        )}
         <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
           <DialogButtonSecondary disabled={savingFallback} onClick={() => fallbackFileRef.current?.click()}>
             {savingFallback ? t('Saving…') : fallbackSet ? t('Replace') : t('Choose file')}

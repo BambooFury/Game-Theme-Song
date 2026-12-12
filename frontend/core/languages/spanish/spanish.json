@@ -114,5 +114,6 @@
   "Import": "Importar",
   "Open Game Theme Song": "Abrir Game Theme Song",
   "Open": "Abrir",
-  "Loading…": "Cargando…"
+  "Loading…": "Cargando…",
+  "Couldn’t set default song: {error}.": "No se pudo poner la canción predeterminada: {error}."
 }

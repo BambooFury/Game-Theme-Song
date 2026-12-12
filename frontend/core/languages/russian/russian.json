@@ -114,5 +114,6 @@
   "Open": "Открыть",
   "Invalid collection file.": "Некорректный файл коллекции.",
   "Opens the music player and its settings.": "Открывает музыкальный плеер и его настройки.",
-  "Import failed.": "Ошибка импорта."
+  "Import failed.": "Ошибка импорта.",
+  "Couldn’t set default song: {error}.": "Не удалось выбрать песню по умолчанию: {error}."
 }

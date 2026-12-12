@@ -114,5 +114,6 @@
   "Import": "导入",
   "Open Game Theme Song": "打开 Game Theme Song",
   "Open": "打开",
-  "Loading…": "加载中…"
+  "Loading…": "加载中…",
+  "Couldn’t set default song: {error}.": "无法设置默认歌曲：{error}。"
 }
