@@ -60,10 +60,12 @@ function injectButton(doc: Document): void {
   inner.innerHTML = NOTE_ICON;
   btn.appendChild(inner);
   host.insertBefore(btn, host.firstChild);
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', (event) => {
+    if (!event.isTrusted) return;
     openManagerPopup('main');
   });
   btn.addEventListener('keydown', (event) => {
+    if (!event.isTrusted) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openManagerPopup('main');
