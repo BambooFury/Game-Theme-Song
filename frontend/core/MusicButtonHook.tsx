@@ -15,7 +15,7 @@ const MusicButton = () => {
   const classes = appButtonClasses();
   if (!classes?.MenuButtonContainer || !classes?.MenuButton) return null;
   return (
-    <div className={classes.MenuButtonContainer}>
+    <div className={`${classes.MenuButtonContainer} gts-music-btn`}>
       <div
         className={classes.MenuButton}
         role="button"
