@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.4.2](https://github.com/BambooFury/Game-Theme-Song/compare/v2.4.1...v2.4.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* ignore synthetic music button events ([67cd7c1](https://github.com/BambooFury/Game-Theme-Song/commit/67cd7c1a1ff60c763088f4ea7a3088557a582935))
+* prevent duplicate music button injection ([01e965a](https://github.com/BambooFury/Game-Theme-Song/commit/01e965a21792f0140a7f2d26df25a8b589766ccb))
+* restore music button on current Steam UI ([85b5844](https://github.com/BambooFury/Game-Theme-Song/commit/85b5844df5dea2b8337d41540855db6e8be78bc7))
+
 ## [2.4.1](https://github.com/BambooFury/Game-Theme-Song/compare/v2.4.0...v2.4.1) (2026-12-12)
 
 
