@@ -2,7 +2,7 @@ import React from 'react';
 import { definePlugin, routerHook, ButtonItem } from 'millennium';
 import { loadSettingsOnce, startPolling, registerLaunchStop, unregisterLaunchStop, loadIgnoredOnce, startFocusWatch, stopFocusWatch } from './core/engine';
 import { ManagerWindows } from './core/ManagerWindows';
-import { setupLinuxButtonFallback, removeLinuxButtonFallback } from './core/LinuxButton';
+import { setupMusicButtonFallback, removeMusicButtonFallback } from './core/LinuxButton';
 import { openManagerPopup } from './settings/managerPopups';
 import { t } from './core/i18n';
 
@@ -26,7 +26,7 @@ export default definePlugin(() => {
 	startPolling();
 	registerLaunchStop();
 	startFocusWatch();
-	setupLinuxButtonFallback();
+	setupMusicButtonFallback();
 	return {
 		title: 'Game Theme Song',
 		icon: <></>,
@@ -35,7 +35,7 @@ export default definePlugin(() => {
 			routerHook.removeGlobalComponent('GTSManagerWindows');
 			unregisterLaunchStop();
 			stopFocusWatch();
-			removeLinuxButtonFallback();
+			removeMusicButtonFallback();
 		},
 	};
 });
