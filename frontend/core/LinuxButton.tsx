@@ -39,25 +39,37 @@ function findMusicButton(doc: Document): Element | null {
 
 function injectButton(doc: Document): void {
   resolveClasses();
-  if (!inPageClass || !btnContClass || !menuBtnClass || !dotClass) return;
   if (findMusicButton(doc)) return;
 
-  const host = doc.querySelector(`div.${inPageClass} div.${btnContClass}`) as HTMLElement | null;
+  const host = (
+    (inPageClass && btnContClass
+      ? doc.querySelector(`div.${inPageClass} div.${btnContClass}`)
+      : null) ??
+    doc.querySelector('div[class*="BtnsCls-"]')
+  ) as HTMLElement | null;
   if (!host) return;
 
   const btn = doc.createElement('div');
-  btn.className = `${menuBtnClass} ${MUSIC_BTN_CLASS}`;
+  btn.className = `${menuBtnClass || 'MenuBtnCls-'} ${MUSIC_BTN_CLASS}`;
   btn.setAttribute('role', 'button');
   btn.setAttribute('tabindex', '0');
   btn.title = 'Game Theme Song';
   const inner = doc.createElement('div');
-  inner.className = dotClass;
+  if (dotClass) inner.className = dotClass;
   inner.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%';
   inner.innerHTML = NOTE_ICON;
   btn.appendChild(inner);
   host.insertBefore(btn, host.firstChild);
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', (event) => {
+    if (!event.isTrusted) return;
     openManagerPopup('main');
+  });
+  btn.addEventListener('keydown', (event) => {
+    if (!event.isTrusted) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openManagerPopup('main');
+    }
   });
 }
 
@@ -108,9 +120,8 @@ function setupMainWindow(popup: any): void {
   }, POLL_MS * 2);
 }
 
-export function setupLinuxButtonFallback(): void {
+export function setupMusicButtonFallback(): void {
   if (active) return;
-  if (!/linux/i.test(navigator.userAgent)) return;
   active = true;
 
   const trySetup = (attempt: number): void => {
@@ -133,7 +144,7 @@ export function setupLinuxButtonFallback(): void {
   trySetup(0);
 }
 
-export function removeLinuxButtonFallback(): void {
+export function removeMusicButtonFallback(): void {
   active = false;
   if (watchdog) { clearInterval(watchdog); watchdog = null; }
   watchedBrowser = null;
