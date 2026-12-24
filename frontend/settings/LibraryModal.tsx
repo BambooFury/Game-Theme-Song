@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DialogButton, DialogButtonSecondary, DialogCheckbox, Field, TextField } from 'millennium';
-import { LuCloudOff, LuTrash2, LuHourglass, LuSearchX, LuGamepad2, LuUpload } from 'react-icons/lu';
+import { LuCloudOff, LuTrash2, LuUpload } from 'react-icons/lu';
 import { warn } from '../core/log';
 import { t } from '../core/i18n';
 import { readFileBase64 } from '../core/base64';
@@ -10,17 +10,6 @@ import type { CustomMap, LibApp } from '../core/types';
 import { ACCEPT_EXTS, MAX_CARDS, MAX_UPLOAD_BYTES, decodeCustomItems, getLibraryApps, uploadCustomMusic } from './library';
 
 const LIST_SCROLL: React.CSSProperties = { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' };
-const EMPTY_ICON_TILE_STYLE: React.CSSProperties = {
-  width: 52,
-  height: 52,
-  borderRadius: 15,
-  background: 'linear-gradient(145deg, rgba(103,193,245,0.13), rgba(103,193,245,0.045))',
-  border: '1px solid rgba(103,193,245,0.16)',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.045)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-};
 
 const ICON_STYLE: React.CSSProperties = { width: 44, height: 44, objectFit: 'cover', borderRadius: 4, flexShrink: 0 };
 
@@ -29,11 +18,8 @@ const AppIcon: React.FC<{ app: LibApp }> = ({ app }) => {
   return <img src={src} alt="" style={ICON_STYLE} loading="lazy" onError={(e) => { (e.currentTarget.style.display = 'none'); }} />;
 };
 
-const EmptyState: React.FC<{ icon: React.ReactNode; title: string; body?: string }> = ({ icon, title, body }) => (
+const EmptyState: React.FC<{ title: string; body?: string }> = ({ title, body }) => (
   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '40px 24px', textAlign: 'center' }}>
-    <div style={EMPTY_ICON_TILE_STYLE}>
-      {icon}
-    </div>
     <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--main-text-color, #ffffff)' }}>{title}</div>
     {body && <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: 'var(--secondary-text-color, rgba(255,255,255,0.5))', maxWidth: '320px' }}>{body}</div>}
   </div>
@@ -248,12 +234,12 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
 
       <div style={LIST_SCROLL}>
         {apps === null ? (
-          <EmptyState icon={<LuHourglass size={25} strokeWidth={1.6} style={{ color: '#67c1f5' }} />} title={t("Loading your library")} body={t("Reading your installed games and custom tracks…")} />
+          <EmptyState title={t("Loading your library")} body={t("Reading your installed games and custom tracks…")} />
         ) : shown.length === 0 ? (
           isSearching ? (
-            <EmptyState icon={<LuSearchX size={25} strokeWidth={1.6} style={{ color: '#67c1f5' }} />} title={t('No games match “{query}”', { query: query.trim() })} body={t('Try a different name, or turn on software and tools to see more.')} />
+            <EmptyState title={t('No games match “{query}”', { query: query.trim() })} body={t('Try a different name, or turn on software and tools to see more.')} />
           ) : (
-            <EmptyState icon={<LuGamepad2 size={25} strokeWidth={1.6} style={{ color: '#67c1f5' }} />} title={t("No games to show")} body={t("Install a game, or turn on software and tools to see more.")} />
+            <EmptyState title={t("No games to show")} body={t("Install a game, or turn on software and tools to see more.")} />
           )
         ) : (
           shown.map((app) => (

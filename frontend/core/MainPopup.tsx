@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, DialogHeader, SliderField, ToggleField } from 'millennium';
-import { LuMusic2, LuSkipForward, LuCircleStop, LuCircleCheck, LuSettings2, LuLibraryBig, LuDownload, LuSearch, LuGamepad2, LuUpload, LuTrash2, LuFolderOpen } from 'react-icons/lu';
+import { LuMusic2, LuSkipForward, LuCircleStop, LuCircleCheck, LuSettings2, LuLibraryBig, LuDownload, LuSearch, LuUpload, LuTrash2, LuFolderOpen } from 'react-icons/lu';
 import { warn } from './log';
 import { t, setLocalizationEnabled } from './i18n';
 import { getBackendSettings, setBackendSetting, getCacheInfo, getCustomList, clearFallbackMusic, exportCollection } from './api';
@@ -24,17 +24,6 @@ const formatLimit = (sec: number) => {
 
 const SETTING_SAVE_DELAY = 400;
 const settingSaves: Record<string, number> = {};
-const EMPTY_ICON_TILE_STYLE: React.CSSProperties = {
-  width: 56,
-  height: 56,
-  borderRadius: 16,
-  background: 'linear-gradient(145deg, rgba(103,193,245,0.13), rgba(103,193,245,0.045))',
-  border: '1px solid rgba(103,193,245,0.16)',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.045)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-};
 
 const saveSettingLater = (key: string, value: string | number | boolean) => {
   if (settingSaves[key] !== undefined) window.clearTimeout(settingSaves[key]);
@@ -174,18 +163,12 @@ function NowPlayingTab(): React.JSX.Element {
         </DialogHeader>
       )}
       {!hasGame ? (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', flex: 1, padding: '24px', textAlign: 'center' }}>
-          <div style={EMPTY_ICON_TILE_STYLE}>
-            <LuGamepad2 size={27} strokeWidth={1.6} style={{ color: '#67c1f5' }} />
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', flex: 1, padding: '24px', textAlign: 'center' }}>
           <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--main-text-color, #ffffff)' }}>{t('No game open')}</div>
           <div style={{ fontSize: '13px', lineHeight: 1.6, color: 'var(--secondary-text-color, rgba(255,255,255,0.5))', maxWidth: '320px' }}>{t('Open a game page in your library to hear its theme music here.')}</div>
         </div>
       ) : searching ? (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', flex: 1, padding: '40px 0' }}>
-          <div style={EMPTY_ICON_TILE_STYLE}>
-            <LuSearch size={24} strokeWidth={1.6} style={{ color: '#67c1f5' }} />
-          </div>
           <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--main-text-color, #fff)' }}>{t('Searching for theme music…')}</div>
           <div style={{ fontSize: '12px', color: 'var(--secondary-text-color, rgba(255,255,255,0.5))' }}>{t('Looking for a track for this game…')}</div>
         </div>
