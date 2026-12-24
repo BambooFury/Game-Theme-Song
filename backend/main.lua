@@ -353,9 +353,9 @@ end
 local function write_file(path, data)
     local f = io.open(path, "wb")
     if not f then return false end
-    f:write(data)
-    f:close()
-    return true
+    local wrote = f:write(data)
+    local closed = f:close()
+    return wrote ~= nil and closed ~= nil
 end
 
 local function copy_file(src, dst)
@@ -375,6 +375,25 @@ local function write_file_atomic(path, data)
         pcall(os.remove, tmp)
         return write_file(path, data)
     end
+    return true
+end
+
+local function write_file_atomic_preserve(path, data)
+    local suffix = tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
+    local tmp = path .. "." .. suffix .. ".tmp"
+    local backup = path .. "." .. suffix .. ".bak"
+    if not write_file(tmp, data) then return false end
+    local had_previous = read_file(path) ~= nil
+    if had_previous and not os.rename(path, backup) then
+        pcall(os.remove, tmp)
+        return false
+    end
+    if not os.rename(tmp, path) then
+        if had_previous then pcall(os.rename, backup, path) end
+        pcall(os.remove, tmp)
+        return false
+    end
+    if had_previous then pcall(os.remove, backup) end
     return true
 end
 
@@ -442,7 +461,8 @@ local function save_settings()
 end
 
 local function save_custom()
-    local s = safe_encode(custom); if s then write_file_atomic(CUSTOM_FILE, s) end
+    local s = safe_encode(custom); if s then return write_file_atomic_preserve(CUSTOM_FILE, s) end
+    return false
 end
 local function save_ignored()
     local s = safe_encode(ignored); if s then write_file_atomic(IGNORE_FILE, s) end
@@ -1874,22 +1894,47 @@ local function store_custom(app_id, game_name, filename, title, data, ext_hint, 
     if #bytes < 1024 then return json.encode({ ok = false, error = "file_too_small" }) end
     if #bytes > 50 * 1024 * 1024 then return json.encode({ ok = false, error = "file_too_large" }) end
     pcall(fs.create_directories, AUDIO_DIR)
-    local fname = "custom_" .. key .. "." .. ext
-    for e in pairs(CUSTOM_EXTS) do pcall(fs.remove, join(AUDIO_DIR, "custom_" .. key .. "." .. e)) end
-    if not write_file(join(AUDIO_DIR, fname), bytes) then return json.encode({ ok = false, error = "write_failed" }) end
+    pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
+    local fname = "custom_" .. key .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999)) .. "." .. ext
+    local audio_path = join(AUDIO_DIR, fname)
+    local backup_path = join(CUSTOM_BACKUP_DIR, fname)
+    local temp_path = audio_path .. ".tmp"
+    if not write_file(temp_path, bytes) then return json.encode({ ok = false, error = "write_failed" }) end
+    if not os.rename(temp_path, audio_path) then
+        pcall(os.remove, temp_path)
+        return json.encode({ ok = false, error = "write_failed" })
+    end
+    if not copy_file(audio_path, backup_path) then
+        pcall(os.remove, audio_path)
+        return json.encode({ ok = false, error = "write_failed" })
+    end
     local clean_title = sanitize_text((tostring(resolved_title or ""):gsub("%.[%w]+$", "")))
     if clean_title == "" then clean_title = "Custom track" end
     resolved_name = sanitize_text(resolved_name or "")
     local ts = os.time()
+    local previous = custom[key]
+    custom[key] = { file = fname, title = clean_title, name = resolved_name or "", ts = ts }
+    if not save_custom() then
+        custom[key] = previous
+        pcall(os.remove, audio_path)
+        pcall(os.remove, backup_path)
+        return json.encode({ ok = false, error = "write_failed" })
+    end
     for _, e in ipairs(AUDIO_EXTS) do
         pcall(fs.remove, join(AUDIO_DIR, key .. "." .. e))
         pcall(fs.remove, join(AUDIO_DIR, key .. "_b." .. e))
     end
     cache[key] = nil
     save_cache()
-    custom[key] = { file = fname, title = clean_title, name = resolved_name or "", ts = ts }
-    save_custom()
     sync_custom_backup()
+    if previous and type(previous.file) == "string" and previous.file ~= fname then
+        pcall(os.remove, join(AUDIO_DIR, previous.file))
+        pcall(os.remove, join(CUSTOM_BACKUP_DIR, previous.file))
+    end
+    for e in pairs(CUSTOM_EXTS) do
+        pcall(os.remove, join(AUDIO_DIR, "custom_" .. key .. "." .. e))
+        pcall(os.remove, join(CUSTOM_BACKUP_DIR, "custom_" .. key .. "." .. e))
+    end
     custom_list_cache = nil
     local url = LOOPBACK_BASE .. fname .. "?v=" .. tostring(ts)
     return json.encode({ ok = true, url = url })
@@ -1951,14 +1996,22 @@ end
 function clear_custom_music(app_id)
     local ok, result = pcall(function()
         local key = tostring(app_id)
+        local previous = custom[key]
+        custom[key] = nil
+        if not save_custom() then
+            custom[key] = previous
+            return json.encode({ ok = false, error = "write_failed" })
+        end
         if fs and fs.remove then
+            if previous and type(previous.file) == "string" then
+                pcall(fs.remove, join(AUDIO_DIR, previous.file))
+                pcall(fs.remove, join(CUSTOM_BACKUP_DIR, previous.file))
+            end
             for e in pairs(CUSTOM_EXTS) do
                 pcall(fs.remove, join(AUDIO_DIR, "custom_" .. key .. "." .. e))
                 pcall(fs.remove, join(CUSTOM_BACKUP_DIR, "custom_" .. key .. "." .. e))
             end
         end
-        custom[key] = nil
-        save_custom()
         sync_custom_backup()
         custom_list_cache = nil
         return json.encode({ ok = true })
