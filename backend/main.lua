@@ -217,10 +217,49 @@ end
 
 local function presanitize_json(str)
     str = to_valid_utf8(str)
-    if str:find("\\[uU][dD][89aAbBcCdDeEfF]%x%x") then
-        str = str:gsub("\\[uU][dD][89aAbBcCdDeEfF]%x%x", "\\uFFFD")
+    local out, i, n = {}, 1, #str
+    local function unicode_escape(pos)
+        if str:sub(pos, pos) ~= "\\" or str:sub(pos + 1, pos + 1):lower() ~= "u" then return nil end
+        local hex = str:sub(pos + 2, pos + 5)
+        if #hex ~= 4 or not hex:match("^%x%x%x%x$") then return nil end
+        return tonumber(hex, 16), pos + 6
     end
-    return str
+    while i <= n do
+        if str:byte(i) ~= 92 then
+            out[#out + 1] = str:sub(i, i)
+            i = i + 1
+        else
+            local run_end = i
+            while run_end <= n and str:byte(run_end) == 92 do run_end = run_end + 1 end
+            local slash_count = run_end - i
+            local escape_pos = run_end - 1
+            local code, code_end
+            if slash_count % 2 == 1 then code, code_end = unicode_escape(escape_pos) end
+            if code then
+                if escape_pos > i then out[#out + 1] = str:sub(i, escape_pos - 1) end
+                if code >= 55296 and code <= 56319 then
+                    local low, low_end = unicode_escape(code_end)
+                    if low and low >= 56320 and low <= 57343 then
+                        out[#out + 1] = str:sub(escape_pos, low_end - 1)
+                        i = low_end
+                    else
+                        out[#out + 1] = "\\uFFFD"
+                        i = code_end
+                    end
+                elseif code >= 56320 and code <= 57343 then
+                    out[#out + 1] = "\\uFFFD"
+                    i = code_end
+                else
+                    out[#out + 1] = str:sub(escape_pos, code_end - 1)
+                    i = code_end
+                end
+            else
+                out[#out + 1] = str:sub(i, run_end - 1)
+                i = run_end
+            end
+        end
+    end
+    return table.concat(out)
 end
 
 local raw_json_decode = json.decode
