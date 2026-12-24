@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/BambooFury/Game-Theme-Song/compare/v2.5.0...v2.5.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* read Steam URL callback argument ([409f53b](https://github.com/BambooFury/Game-Theme-Song/commit/409f53b43b15b1667fe7092f847d8116ed74b3c3))
+
 ## [2.5.0](https://github.com/BambooFury/Game-Theme-Song/compare/v2.4.2...v2.5.0) (2026-12-24)
 
 
