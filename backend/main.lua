@@ -1831,12 +1831,20 @@ local function sync_custom_backup()
     pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
     local s = safe_encode(custom)
     if s then write_file_atomic(CUSTOM_BACKUP_FILE, s) end
+    local settings_data = safe_encode(settings)
+    if settings_data then write_file_atomic(join(CUSTOM_BACKUP_DIR, "settings.json"), settings_data) end
     for _, entry in pairs(custom) do
         if type(entry) == "table" and entry.file then
             local src = join(AUDIO_DIR, entry.file)
             local dst = join(CUSTOM_BACKUP_DIR, entry.file)
             if fs.exists and fs.exists(src) and not fs.exists(dst) then copy_file(src, dst) end
         end
+    end
+    local fallback_file = settings.fallback_file
+    if type(fallback_file) == "string" and fallback_file ~= "" then
+        local src = join(AUDIO_DIR, fallback_file)
+        local dst = join(CUSTOM_BACKUP_DIR, fallback_file)
+        if fs.exists and fs.exists(src) and not fs.exists(dst) then copy_file(src, dst) end
     end
 end
 
@@ -2178,6 +2186,13 @@ function export_collection()
     return run_io("export_collection", function()
         if not fs then return json.encode({ ok = false, error = "fs_unsupported" }) end
         pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
+        sync_custom_backup()
+        if not fs.exists or not fs.exists(join(CUSTOM_BACKUP_DIR, "settings.json")) then
+            return json.encode({ ok = false, error = "settings_backup_failed" })
+        end
+        if type(settings.fallback_file) == "string" and settings.fallback_file ~= "" and not fs.exists(join(CUSTOM_BACKUP_DIR, settings.fallback_file)) then
+            return json.encode({ ok = false, error = "fallback_backup_failed" })
+        end
         local files = {}
         for _, f in ipairs(collection_files()) do
             if f.name ~= COLLECTION_NAME then files[#files + 1] = f end
@@ -2236,6 +2251,28 @@ local function restore_collection_from(path)
     fin:close()
     pcall(function()
         load_state()
+        local imported_settings = safe_decode(read_file(join(CUSTOM_BACKUP_DIR, "settings.json")))
+        if type(imported_settings) == "table" then
+            imported_settings = merge_defaults(scrub_state(imported_settings), DEFAULT_SETTINGS)
+            local fallback_file = imported_settings.fallback_file
+            if type(fallback_file) == "string" and fallback_file ~= "" then
+                local ext = fallback_file:match("%.([%w]+)$")
+                local backup_path = join(CUSTOM_BACKUP_DIR, fallback_file)
+                local audio_path = join(AUDIO_DIR, fallback_file)
+                local safe_file = not fallback_file:find("/", 1, true) and not fallback_file:find("\\", 1, true) and not fallback_file:match("%.%.")
+                if not safe_file or not ext or not CUSTOM_EXTS[ext:lower()] or not fs.exists or not fs.exists(backup_path) then
+                    imported_settings.fallback_file = settings.fallback_file
+                    imported_settings.fallback_title = settings.fallback_title
+                    imported_settings.fallback_ts = settings.fallback_ts
+                elseif not fs.exists(audio_path) and not copy_file(backup_path, audio_path) then
+                    imported_settings.fallback_file = settings.fallback_file
+                    imported_settings.fallback_title = settings.fallback_title
+                    imported_settings.fallback_ts = settings.fallback_ts
+                end
+            end
+            local encoded = safe_encode(imported_settings)
+            if encoded and write_file_atomic_preserve(CONFIG_FILE, encoded) then settings = imported_settings end
+        end
         restore_custom_backup()
         custom_list_cache = nil
     end)
