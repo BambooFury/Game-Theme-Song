@@ -903,7 +903,7 @@ local function download_file(key, ext, url, ua, headers)
     local valid, head = looks_like_audio(path)
     if not valid then
         pcall(fs.remove, path)
-        logger:warn("downloaded file is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(result.bytes_written) .. ") url=" .. tostring(url))
+        logger:error("downloaded file is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(result.bytes_written) .. ") url=" .. tostring(url))
         return nil, "not_audio"
     end
     return filename, nil
@@ -1461,7 +1461,7 @@ local function download_hls(key, api_url)
     local valid, head = looks_like_audio(path)
     if not valid then
         pcall(os.remove, path)
-        logger:warn("hls result is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(total) .. ")")
+        logger:error("hls result is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(total) .. ")")
         return nil, "not_audio"
     end
     return key .. ".m4a", nil
@@ -1536,7 +1536,7 @@ local function sc_resolve(game_name, key, exclude_set, dl_base, full_name)
                 file, dl_err = download_hls(dl_base, c.hls_api)
             end
             if file then return { file = file, title = c.title }, nil end
-            if dl_err then logger:warn("sc download failed: " .. tostring(dl_err)) end
+            if dl_err then logger:error("sc download failed: " .. tostring(dl_err)) end
         end
     end
     return nil, "sc_no_good_match"
@@ -1573,7 +1573,7 @@ local function search_name_for(key, game_name)
         app_names[key] = { name = name, ts = os.time() }
     else
         app_names[key] = { ts = os.time() }
-        logger:warn("english name lookup failed for " .. tostring(key) .. ": " .. tostring(err))
+        logger:info("english name lookup failed for " .. tostring(key) .. ": " .. tostring(err))
     end
     save_app_names()
     return name or game_name
@@ -1618,7 +1618,7 @@ local function run_io(name, fn)
   local ok, res = pcall(fn)
   io_busy = false
   if not ok then
-    logger:warn(name .. " failed: " .. tostring(res))
+    logger:error(name .. " failed: " .. tostring(res))
     return json.encode({ ok = false, error = "internal_error" })
   end
   return res
@@ -1745,7 +1745,7 @@ return json.encode({ ok = false, error = err_code })
     resolve_busy = false
     collectgarbage("collect")
     collectgarbage("collect")
-    if not ok then logger:warn("resolve_theme crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("resolve_theme crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2031,7 +2031,7 @@ function set_custom_music_finish(app_id, ext, title_b64, name_b64)
     end)
     collectgarbage("collect")
     collectgarbage("collect")
-    if not ok then logger:warn("set_custom_music_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("set_custom_music_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2062,7 +2062,7 @@ function clear_custom_music(app_id)
         custom_list_cache = nil
         return json.encode({ ok = true })
     end)
-    if not ok then logger:warn("clear_custom_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_custom_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2146,7 +2146,7 @@ function set_fallback_finish(title_b64, ext_hint)
     end)
     collectgarbage("collect")
     collectgarbage("collect")
-    if not ok then logger:warn("set_fallback_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("set_fallback_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2174,7 +2174,7 @@ function clear_fallback_music()
         end
         return json.encode({ ok = true })
     end)
-    if not ok then logger:warn("clear_fallback_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_fallback_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2354,7 +2354,7 @@ function import_data_finish()
         return restore_collection_from(tmp)
     end)
     collectgarbage("collect")
-    if not ok then logger:warn("import_data_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("import_data_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2432,7 +2432,7 @@ end
         save_cache()
         return json.encode({ ok = true, removed = removed })
     end)
-    if not ok then logger:warn("clear_audio_cache crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_audio_cache crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2476,7 +2476,7 @@ end
         save_cache()
         return json.encode({ ok = true, bytes = freed })
     end)
-    if not ok then logger:warn("clear_cache_for crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_cache_for crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2515,28 +2515,28 @@ local function run_boot()
     local prev_boot = tonumber(read_file(BOOT_MARKER) or "") or 0
     if prev_boot >= 1 then
         pcall(os.remove, RESOLVE_MARKER)
-        pcall(function() logger:warn("previous boot did not finish (attempt " .. prev_boot .. ")") end)
+        pcall(function() logger:error("previous boot did not finish (attempt " .. prev_boot .. ")") end)
     end
     write_file(BOOT_MARKER, tostring(prev_boot + 1))
     load_state()
     pcall(restore_custom_backup)
     local ok_sweep, removed = pcall(sweep_orphans)
     if ok_sweep and (tonumber(removed) or 0) > 0 then
-        pcall(function() logger:warn("removed " .. tostring(removed) .. " orphaned track file(s)") end)
+        pcall(function() logger:info("removed " .. tostring(removed) .. " orphaned track file(s)") end)
     end
     local prev = read_file(RESOLVE_MARKER)
     if prev and prev ~= "" then
         cache[prev] = nil
         save_cache()
         pcall(os.remove, RESOLVE_MARKER)
-        pcall(function() logger:warn("cleared cache after previous crash for app " .. prev) end)
+        pcall(function() logger:error("cleared cache after previous crash for app " .. prev) end)
     end
     pcall(os.remove, BOOT_MARKER)
 end
 
 local function on_load()
     local ok, err = pcall(run_boot)
-    if not ok then pcall(function() logger:warn("boot failed: " .. tostring(err)) end) end
+    if not ok then pcall(function() logger:error("boot failed: " .. tostring(err)) end) end
     pcall(millennium.ready)
     pcall(cleanup_legacy_worker)
 end

@@ -1,1 +1,1 @@
-export const warn = (...a: unknown[]) => console.warn('[GameThemeSong]', ...a);
+export const warn = (...a: unknown[]) => console.error('[GameThemeSong]', ...a);
