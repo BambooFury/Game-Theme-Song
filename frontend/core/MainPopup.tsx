@@ -76,6 +76,8 @@ function NowPlayingTab(): React.JSX.Element {
         setCustomError(t('Couldn’t set default song: {error}.', { error: response?.error ?? 'unknown error' }));
         return;
       }
+      state.settings.fallback_file = response.file ?? '';
+      state.settings.fallback_title = file.name.replace(/\.[^.]+$/, '');
       void reapplyForApp(appId);
     } catch (e) {
       warn('set fallback failed', e);
@@ -339,7 +341,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
         setFallbackError(t('Couldn’t set default song: {error}.', { error: response?.error ?? 'unknown error' }));
         return;
       }
-      state.settings.fallback_file = 'fallback.mp3';
+      state.settings.fallback_file = response.file ?? '';
       state.settings.fallback_title = file.name.replace(/\.[^.]+$/, '');
       setFallbackTitle(state.settings.fallback_title);
       setFallbackSet(true);
@@ -353,9 +355,15 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
 
   const onFallbackClear = async () => {
     try {
-      await clearFallbackMusic();
+      const raw = await clearFallbackMusic();
+      const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!response?.ok) {
+        setFallbackError(t('Could not remove the default song.'));
+        return;
+      }
       state.settings.fallback_file = '';
       state.settings.fallback_title = '';
+      state.settings.fallback_ts = 0;
       setFallbackTitle('');
       setFallbackSet(false);
     } catch (e) {

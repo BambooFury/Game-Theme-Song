@@ -1967,8 +1967,6 @@ function clear_custom_music(app_id)
     return result
 end
 
-local FALLBACK_FILE = "fallback.mp3"
-
 ---@ffi
 ---Start a chunked default-song upload.
 ---@return string JSON { ok }
@@ -1994,8 +1992,9 @@ end
 ---@ffi
 ---Finish the default-song upload and store it.
 ---@param title_b64 string base64 track title
----@return string JSON { ok, title }
-function set_fallback_finish(title_b64)
+---@param ext_hint string audio file extension
+---@return string JSON { ok, title, file }
+function set_fallback_finish(title_b64, ext_hint)
     local ok, result = pcall(function()
         local s = get_session(upload_sessions, "__fallback__")
         if not s then return json.encode({ ok = false, error = "no_session" }) end
@@ -2004,17 +2003,47 @@ function set_fallback_finish(title_b64)
         local bytes = base64_decode(data)
         if #bytes < 1024 then return json.encode({ ok = false, error = "file_too_small" }) end
         if #bytes > 50 * 1024 * 1024 then return json.encode({ ok = false, error = "file_too_large" }) end
+        local ext = CUSTOM_EXTS[tostring(ext_hint or ""):lower()]
+        if not ext then return json.encode({ ok = false, error = "unsupported_format" }) end
         pcall(fs.create_directories, AUDIO_DIR)
-        if not write_file(join(AUDIO_DIR, FALLBACK_FILE), bytes) then return json.encode({ ok = false, error = "write_failed" }) end
         pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
-        copy_file(join(AUDIO_DIR, FALLBACK_FILE), join(CUSTOM_BACKUP_DIR, FALLBACK_FILE))
+        local suffix = tostring(os.time())
+        local file = "fallback_" .. suffix .. "." .. ext
+        local index = 1
+        while fs.exists(join(AUDIO_DIR, file)) or fs.exists(join(CUSTOM_BACKUP_DIR, file)) do
+            file = "fallback_" .. suffix .. "_" .. tostring(index) .. "." .. ext
+            index = index + 1
+        end
+        local audio_path = join(AUDIO_DIR, file)
+        local backup_path = join(CUSTOM_BACKUP_DIR, file)
+        if not write_file(audio_path, bytes) then return json.encode({ ok = false, error = "write_failed" }) end
+        if not copy_file(audio_path, backup_path) then
+            pcall(fs.remove, audio_path)
+            pcall(fs.remove, backup_path)
+            return json.encode({ ok = false, error = "backup_failed" })
+        end
         local title = sanitize_text(base64_decode(tostring(title_b64 or "")))
         if title == "" then title = "Default song" end
-        settings.fallback_file = FALLBACK_FILE
+        local old_file = settings.fallback_file
+        local old_title = settings.fallback_title
+        local old_ts = settings.fallback_ts
+        settings.fallback_file = file
         settings.fallback_title = title
         settings.fallback_ts = os.time()
-        save_settings()
-        return json.encode({ ok = true, title = title })
+        local encoded = safe_encode(settings)
+        if not encoded or not write_file_atomic(CONFIG_FILE, encoded) then
+            settings.fallback_file = old_file
+            settings.fallback_title = old_title
+            settings.fallback_ts = old_ts
+            pcall(fs.remove, audio_path)
+            pcall(fs.remove, backup_path)
+            return json.encode({ ok = false, error = "write_failed" })
+        end
+        if type(old_file) == "string" and old_file ~= "" and old_file ~= file then
+            pcall(fs.remove, join(AUDIO_DIR, old_file))
+            pcall(fs.remove, join(CUSTOM_BACKUP_DIR, old_file))
+        end
+        return json.encode({ ok = true, title = title, file = file })
     end)
     collectgarbage("collect")
     collectgarbage("collect")
@@ -2027,14 +2056,23 @@ end
 ---@return string JSON { ok }
 function clear_fallback_music()
     local ok, result = pcall(function()
-        if fs and fs.remove then
-            pcall(fs.remove, join(AUDIO_DIR, FALLBACK_FILE))
-            pcall(fs.remove, join(CUSTOM_BACKUP_DIR, FALLBACK_FILE))
-        end
+        local old_file = settings.fallback_file
+        local old_title = settings.fallback_title
+        local old_ts = settings.fallback_ts
         settings.fallback_file = ""
         settings.fallback_title = ""
         settings.fallback_ts = 0
-        save_settings()
+        local encoded = safe_encode(settings)
+        if not encoded or not write_file_atomic(CONFIG_FILE, encoded) then
+            settings.fallback_file = old_file
+            settings.fallback_title = old_title
+            settings.fallback_ts = old_ts
+            return json.encode({ ok = false, error = "write_failed" })
+        end
+        if fs and fs.remove and type(old_file) == "string" and old_file ~= "" then
+            pcall(fs.remove, join(AUDIO_DIR, old_file))
+            pcall(fs.remove, join(CUSTOM_BACKUP_DIR, old_file))
+        end
         return json.encode({ ok = true })
     end)
     if not ok then logger:warn("clear_fallback_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end

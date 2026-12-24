@@ -20,8 +20,8 @@ export function decodeCustomItems(items: Record<string, { title?: string; name?:
   return out;
 }
 
-export async function uploadFallbackMusic(fileName: string, data: string): Promise<{ ok: boolean; error?: string }> {
-  const parse = (raw: unknown): { ok: boolean; error?: string } => {
+export async function uploadFallbackMusic(fileName: string, data: string): Promise<{ ok: boolean; error?: string; file?: string }> {
+  const parse = (raw: unknown): { ok: boolean; error?: string; file?: string } => {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
     return parsed ?? { ok: false, error: 'empty_response' };
   };
@@ -32,7 +32,8 @@ export async function uploadFallbackMusic(fileName: string, data: string): Promi
     if (!r?.ok) return r;
   }
   const title = utf8ToBase64(fileName.replace(/\.[^.]+$/, ''));
-  return parse(await setFallbackFinish(title));
+  const ext = (fileName.split('.').pop() ?? '').toLowerCase();
+  return parse(await setFallbackFinish(title, ext));
 }
 
 function resolveCover(ov: any): string | undefined {
