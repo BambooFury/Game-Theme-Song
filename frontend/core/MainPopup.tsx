@@ -475,6 +475,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
           {fallbackSet && (
             <DialogButtonSecondary disabled={savingFallback} onClick={() => void onFallbackClear()}>
               <LuTrash2 size={15} strokeWidth={1.8} />
+              {t('Remove')}
             </DialogButtonSecondary>
           )}
         </div>
