@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, DialogHeader, SliderField, ToggleField } from 'millennium';
-import { MdMusicNote, MdSkipNext, MdStop, MdCheckCircle, MdSettings, MdLibraryMusic, MdDownload, MdSearch, MdSportsEsports, MdUploadFile, MdDeleteOutline } from 'react-icons/md';
+import { LuMusic2, LuSkipForward, LuCircleStop, LuCircleCheck, LuSettings2, LuLibraryBig, LuDownload, LuSearch, LuGamepad2, LuUpload, LuTrash2 } from 'react-icons/lu';
 import { warn } from './log';
 import { t, setLocalizationEnabled } from './i18n';
 import { getBackendSettings, setBackendSetting, getCacheInfo, getCustomList, clearFallbackMusic, exportCollection } from './api';
@@ -24,6 +24,17 @@ const formatLimit = (sec: number) => {
 
 const SETTING_SAVE_DELAY = 400;
 const settingSaves: Record<string, number> = {};
+const EMPTY_ICON_TILE_STYLE: React.CSSProperties = {
+  width: 56,
+  height: 56,
+  borderRadius: 16,
+  background: 'linear-gradient(145deg, rgba(103,193,245,0.13), rgba(103,193,245,0.045))',
+  border: '1px solid rgba(103,193,245,0.16)',
+  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.045)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+};
 
 const saveSettingLater = (key: string, value: string | number | boolean) => {
   if (settingSaves[key] !== undefined) window.clearTimeout(settingSaves[key]);
@@ -157,23 +168,23 @@ function NowPlayingTab(): React.JSX.Element {
       {hasGame && (
         <DialogHeader>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <MdMusicNote size={18} />
+            <LuMusic2 size={18} strokeWidth={1.8} />
             {ctx.gameName}
           </span>
         </DialogHeader>
       )}
       {!hasGame ? (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', flex: 1, padding: '24px', textAlign: 'center' }}>
-          <div style={{ width: '72px', height: '72px', borderRadius: '50%', background: 'rgba(103,193,245,0.1)', border: '1px solid rgba(103,193,245,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <MdSportsEsports size={36} style={{ color: '#67c1f5', opacity: 0.7 }} />
+          <div style={EMPTY_ICON_TILE_STYLE}>
+            <LuGamepad2 size={27} strokeWidth={1.6} style={{ color: '#67c1f5' }} />
           </div>
           <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--main-text-color, #ffffff)' }}>{t('No game open')}</div>
           <div style={{ fontSize: '13px', lineHeight: 1.6, color: 'var(--secondary-text-color, rgba(255,255,255,0.5))', maxWidth: '320px' }}>{t('Open a game page in your library to hear its theme music here.')}</div>
         </div>
       ) : searching ? (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', flex: 1, padding: '40px 0' }}>
-          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(103,193,245,0.1)', border: '1px solid rgba(103,193,245,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <MdSearch size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />
+          <div style={EMPTY_ICON_TILE_STYLE}>
+            <LuSearch size={24} strokeWidth={1.6} style={{ color: '#67c1f5' }} />
           </div>
           <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--main-text-color, #fff)' }}>{t('Searching for theme music…')}</div>
           <div style={{ fontSize: '12px', color: 'var(--secondary-text-color, rgba(255,255,255,0.5))' }}>{t('Looking for a track for this game…')}</div>
@@ -195,7 +206,7 @@ function NowPlayingTab(): React.JSX.Element {
                 {state.settings.manual_search && (mode === 'ready' || playing) && (
                   <DialogButtonSecondary disabled={false} onClick={() => void rerollCurrent()}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <MdSkipNext size={16} />
+                      <LuSkipForward size={16} strokeWidth={1.8} />
                       {t('Find another')}
                     </span>
                   </DialogButtonSecondary>
@@ -203,21 +214,21 @@ function NowPlayingTab(): React.JSX.Element {
                 {playing && (
                   <DialogButtonSecondary onClick={() => stopAudio(0.5)}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <MdStop size={16} />
+                      <LuCircleStop size={16} strokeWidth={1.8} />
                       {t('Stop')}
                     </span>
                   </DialogButtonSecondary>
                 )}
                 <DialogButton onClick={() => acceptCurrent()}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <MdCheckCircle size={16} />
+                    <LuCircleCheck size={16} strokeWidth={1.8} />
                     {t('Keep this song')}
                   </span>
                 </DialogButton>
               </>
             ) : playing && mode === 'ready' ? (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--color-online, #5dc26a)' }}>
-                <MdCheckCircle size={18} />
+                <LuCircleCheck size={18} strokeWidth={1.8} />
                 <span style={{ fontSize: '13px' }}>{t('Song saved')}</span>
               </span>
             ) : !playing && !searching ? (
@@ -225,14 +236,14 @@ function NowPlayingTab(): React.JSX.Element {
                 {state.settings.manual_search && (
                   <DialogButtonSecondary onClick={() => rerollCurrent()}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <MdSearch size={16} />
+                      <LuSearch size={16} strokeWidth={1.8} />
                       {t('Search again')}
                     </span>
                   </DialogButtonSecondary>
                 )}
                 <DialogButtonSecondary disabled={savingFallback} onClick={() => fallbackFileRef.current?.click()}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <MdUploadFile size={16} />
+                    <LuUpload size={16} strokeWidth={1.8} />
                     {savingFallback ? t('Saving…') : t('Set default song')}
                   </span>
                 </DialogButtonSecondary>
@@ -242,7 +253,7 @@ function NowPlayingTab(): React.JSX.Element {
             {hasGame && !searching && (
               <DialogButtonSecondary disabled={savingCustom} onClick={() => customFileRef.current?.click()}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <MdUploadFile size={16} />
+                  <LuUpload size={16} strokeWidth={1.8} />
                   {savingCustom ? t('Saving…') : t('Set custom song')}
                 </span>
               </DialogButtonSecondary>
@@ -469,7 +480,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
           </DialogButtonSecondary>
           {fallbackSet && (
             <DialogButtonSecondary disabled={savingFallback} onClick={() => void onFallbackClear()}>
-              <MdDeleteOutline size={15} />
+              <LuTrash2 size={15} strokeWidth={1.8} />
             </DialogButtonSecondary>
           )}
         </div>
@@ -491,10 +502,10 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
 }
 
 const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
-  { id: 'nowplaying', label: 'Now Playing', icon: <MdMusicNote size={15} /> },
-  { id: 'settings', label: 'Settings', icon: <MdSettings size={14} /> },
-  { id: 'cache', label: 'Downloaded', icon: <MdDownload size={15} /> },
-  { id: 'library', label: 'Custom Music', icon: <MdLibraryMusic size={15} /> },
+  { id: 'nowplaying', label: 'Now Playing', icon: <LuMusic2 size={15} strokeWidth={1.8} /> },
+  { id: 'settings', label: 'Settings', icon: <LuSettings2 size={15} strokeWidth={1.8} /> },
+  { id: 'cache', label: 'Downloaded', icon: <LuDownload size={15} strokeWidth={1.8} /> },
+  { id: 'library', label: 'Custom Music', icon: <LuLibraryBig size={15} strokeWidth={1.8} /> },
 ];
 
 export const MainPopupContent: React.FC = () => {
