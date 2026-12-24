@@ -18,7 +18,10 @@ const SettingsContent: React.FC = () => {
 export default definePlugin(() => {
 	void loadSettingsOnce();
 	void loadIgnoredOnce();
-	const steamUrlRegistration = (window as any).SteamClient?.URL?.RegisterForRunSteamURL?.('open/gamethemesong', () => openManagerPopup('main'));
+	const steamUrlRegistration = (window as any).SteamClient?.URL?.RegisterForRunSteamURL?.('open', (url: string) => {
+		const path = String(url ?? '').toLowerCase().replace(/^steam:\/\//, '').replace(/^\/+/, '').split(/[?#]/, 1)[0];
+		if (path === 'gamethemesong' || path === 'open/gamethemesong') openManagerPopup('main');
+	});
 	routerHook.addGlobalComponent('GTSManagerWindows', ManagerWindows);
 	startPolling();
 	registerLaunchStop();
