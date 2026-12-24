@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, DialogHeader, SliderField, ToggleField } from 'millennium';
-import { LuMusic2, LuSkipForward, LuCircleStop, LuCircleCheck, LuSettings2, LuLibraryBig, LuDownload, LuSearch, LuGamepad2, LuUpload, LuTrash2 } from 'react-icons/lu';
+import { LuMusic2, LuSkipForward, LuCircleStop, LuCircleCheck, LuSettings2, LuLibraryBig, LuDownload, LuSearch, LuGamepad2, LuUpload, LuTrash2, LuFolderOpen } from 'react-icons/lu';
 import { warn } from './log';
 import { t, setLocalizationEnabled } from './i18n';
 import { getBackendSettings, setBackendSetting, getCacheInfo, getCustomList, clearFallbackMusic, exportCollection } from './api';
@@ -476,7 +476,10 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
         )}
         <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
           <DialogButtonSecondary disabled={savingFallback} onClick={() => fallbackFileRef.current?.click()}>
-            {savingFallback ? t('Saving…') : fallbackSet ? t('Replace') : t('Choose file')}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <LuFolderOpen size={15} strokeWidth={1.8} />
+              {savingFallback ? t('Saving…') : fallbackSet ? t('Replace') : t('Choose file')}
+            </span>
           </DialogButtonSecondary>
           {fallbackSet && (
             <DialogButtonSecondary disabled={savingFallback} onClick={() => void onFallbackClear()}>
@@ -492,8 +495,18 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
           {collectionInfo ?? t('Export custom tracks, default song and settings into one file, or import one back.')}
         </div>
         <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
-          <DialogButtonSecondary disabled={collectionBusy} onClick={() => void onExportCollection()}>{t('Export')}</DialogButtonSecondary>
-          <DialogButtonSecondary disabled={collectionBusy} onClick={() => collectionFileRef.current?.click()}>{t('Import')}</DialogButtonSecondary>
+          <DialogButtonSecondary disabled={collectionBusy} onClick={() => void onExportCollection()}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <LuDownload size={15} strokeWidth={1.8} />
+              {t('Export')}
+            </span>
+          </DialogButtonSecondary>
+          <DialogButtonSecondary disabled={collectionBusy} onClick={() => collectionFileRef.current?.click()}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <LuUpload size={15} strokeWidth={1.8} />
+              {t('Import')}
+            </span>
+          </DialogButtonSecondary>
           <input ref={collectionFileRef} type="file" accept=".gtscollection" hidden onChange={(e) => void onImportCollection(e)} />
         </div>
       </div>
