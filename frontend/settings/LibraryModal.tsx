@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DialogButton, DialogButtonSecondary, DialogCheckbox, Field, TextField } from 'millennium';
-import { MdCloudOff, MdDeleteOutline, MdHourglassEmpty, MdSearchOff, MdSportsEsports, MdUploadFile } from 'react-icons/md';
+import { LuCloudOff, LuTrash2, LuUpload } from 'react-icons/lu';
 import { warn } from '../core/log';
 import { t } from '../core/i18n';
 import { readFileBase64 } from '../core/base64';
@@ -18,11 +18,8 @@ const AppIcon: React.FC<{ app: LibApp }> = ({ app }) => {
   return <img src={src} alt="" style={ICON_STYLE} loading="lazy" onError={(e) => { (e.currentTarget.style.display = 'none'); }} />;
 };
 
-const EmptyState: React.FC<{ icon: React.ReactNode; title: string; body?: string }> = ({ icon, title, body }) => (
+const EmptyState: React.FC<{ title: string; body?: string }> = ({ title, body }) => (
   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '40px 24px', textAlign: 'center' }}>
-    <div style={{ width: '60px', height: '60px', borderRadius: '50%', background: 'rgba(103,193,245,0.1)', border: '1px solid rgba(103,193,245,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      {icon}
-    </div>
     <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--main-text-color, #ffffff)' }}>{title}</div>
     {body && <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: 'var(--secondary-text-color, rgba(255,255,255,0.5))', maxWidth: '320px' }}>{body}</div>}
   </div>
@@ -68,7 +65,7 @@ const GameRow: React.FC<GameRowProps> = ({ app, customTitle, busy, ignored, curr
             disabled={busy}
             onClick={() => onClear(app)}
           >
-            <MdDeleteOutline size={15} />
+            <LuTrash2 size={15} strokeWidth={1.8} />
           </DialogButton>
         )}
         <DialogButtonSecondary
@@ -80,7 +77,7 @@ const GameRow: React.FC<GameRowProps> = ({ app, customTitle, busy, ignored, curr
             ? <span>{t('Saving…')}</span>
             : (
               <>
-                <MdUploadFile size={15} />
+                <LuUpload size={15} strokeWidth={1.8} />
                 {customTitle ? t('Replace') : t('Set music')}
               </>
             )}
@@ -173,7 +170,12 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
     setBusyId(app.appid);
     setError(null);
     try {
-      await clearCustomMusic(app.appid);
+      const raw = await clearCustomMusic(app.appid);
+      const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!response?.ok) {
+        setError(t('Could not remove the custom track.'));
+        return;
+      }
       const next = { ...customMapRef.current };
       delete next[String(app.appid)];
       updateCustomMap(next);
@@ -229,7 +231,7 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
         <DialogCheckbox label={t("Show software and tools")} bottomSeparator="none" checked={showAll} onChange={setShowAll} />
         {error && (
           <div style={{ fontSize: '12px', color: '#e05252', padding: '4px 2px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <MdCloudOff size={14} />
+            <LuCloudOff size={14} strokeWidth={1.8} />
             {error}
           </div>
         )}
@@ -237,12 +239,12 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
 
       <div style={LIST_SCROLL}>
         {apps === null ? (
-          <EmptyState icon={<MdHourglassEmpty size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />} title={t("Loading your library")} body={t("Reading your installed games and custom tracks…")} />
+          <EmptyState title={t("Loading your library")} body={t("Reading your installed games and custom tracks…")} />
         ) : shown.length === 0 ? (
           isSearching ? (
-            <EmptyState icon={<MdSearchOff size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />} title={t('No games match “{query}”', { query: query.trim() })} body={t('Try a different name, or turn on software and tools to see more.')} />
+            <EmptyState title={t('No games match “{query}”', { query: query.trim() })} body={t('Try a different name, or turn on software and tools to see more.')} />
           ) : (
-            <EmptyState icon={<MdSportsEsports size={28} style={{ color: '#67c1f5', opacity: 0.7 }} />} title={t("No games to show")} body={t("Install a game, or turn on software and tools to see more.")} />
+            <EmptyState title={t("No games to show")} body={t("Install a game, or turn on software and tools to see more.")} />
           )
         ) : (
           shown.map((app) => (

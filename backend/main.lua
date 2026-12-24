@@ -217,10 +217,49 @@ end
 
 local function presanitize_json(str)
     str = to_valid_utf8(str)
-    if str:find("\\[uU][dD][89aAbBcCdDeEfF]%x%x") then
-        str = str:gsub("\\[uU][dD][89aAbBcCdDeEfF]%x%x", "\\uFFFD")
+    local out, i, n = {}, 1, #str
+    local function unicode_escape(pos)
+        if str:sub(pos, pos) ~= "\\" or str:sub(pos + 1, pos + 1):lower() ~= "u" then return nil end
+        local hex = str:sub(pos + 2, pos + 5)
+        if #hex ~= 4 or not hex:match("^%x%x%x%x$") then return nil end
+        return tonumber(hex, 16), pos + 6
     end
-    return str
+    while i <= n do
+        if str:byte(i) ~= 92 then
+            out[#out + 1] = str:sub(i, i)
+            i = i + 1
+        else
+            local run_end = i
+            while run_end <= n and str:byte(run_end) == 92 do run_end = run_end + 1 end
+            local slash_count = run_end - i
+            local escape_pos = run_end - 1
+            local code, code_end
+            if slash_count % 2 == 1 then code, code_end = unicode_escape(escape_pos) end
+            if code then
+                if escape_pos > i then out[#out + 1] = str:sub(i, escape_pos - 1) end
+                if code >= 55296 and code <= 56319 then
+                    local low, low_end = unicode_escape(code_end)
+                    if low and low >= 56320 and low <= 57343 then
+                        out[#out + 1] = str:sub(escape_pos, low_end - 1)
+                        i = low_end
+                    else
+                        out[#out + 1] = "\\uFFFD"
+                        i = code_end
+                    end
+                elseif code >= 56320 and code <= 57343 then
+                    out[#out + 1] = "\\uFFFD"
+                    i = code_end
+                else
+                    out[#out + 1] = str:sub(escape_pos, code_end - 1)
+                    i = code_end
+                end
+            else
+                out[#out + 1] = str:sub(i, run_end - 1)
+                i = run_end
+            end
+        end
+    end
+    return table.concat(out)
 end
 
 local raw_json_decode = json.decode
@@ -353,9 +392,9 @@ end
 local function write_file(path, data)
     local f = io.open(path, "wb")
     if not f then return false end
-    f:write(data)
-    f:close()
-    return true
+    local wrote = f:write(data)
+    local closed = f:close()
+    return wrote ~= nil and closed ~= nil
 end
 
 local function copy_file(src, dst)
@@ -375,6 +414,25 @@ local function write_file_atomic(path, data)
         pcall(os.remove, tmp)
         return write_file(path, data)
     end
+    return true
+end
+
+local function write_file_atomic_preserve(path, data)
+    local suffix = tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
+    local tmp = path .. "." .. suffix .. ".tmp"
+    local backup = path .. "." .. suffix .. ".bak"
+    if not write_file(tmp, data) then return false end
+    local had_previous = read_file(path) ~= nil
+    if had_previous and not os.rename(path, backup) then
+        pcall(os.remove, tmp)
+        return false
+    end
+    if not os.rename(tmp, path) then
+        if had_previous then pcall(os.rename, backup, path) end
+        pcall(os.remove, tmp)
+        return false
+    end
+    if had_previous then pcall(os.remove, backup) end
     return true
 end
 
@@ -442,7 +500,8 @@ local function save_settings()
 end
 
 local function save_custom()
-    local s = safe_encode(custom); if s then write_file_atomic(CUSTOM_FILE, s) end
+    local s = safe_encode(custom); if s then return write_file_atomic_preserve(CUSTOM_FILE, s) end
+    return false
 end
 local function save_ignored()
     local s = safe_encode(ignored); if s then write_file_atomic(IGNORE_FILE, s) end
@@ -844,7 +903,7 @@ local function download_file(key, ext, url, ua, headers)
     local valid, head = looks_like_audio(path)
     if not valid then
         pcall(fs.remove, path)
-        logger:warn("downloaded file is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(result.bytes_written) .. ") url=" .. tostring(url))
+        logger:error("downloaded file is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(result.bytes_written) .. ") url=" .. tostring(url))
         return nil, "not_audio"
     end
     return filename, nil
@@ -1402,7 +1461,7 @@ local function download_hls(key, api_url)
     local valid, head = looks_like_audio(path)
     if not valid then
         pcall(os.remove, path)
-        logger:warn("hls result is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(total) .. ")")
+        logger:error("hls result is not audio (head=" .. tostring(head) .. ", bytes=" .. tostring(total) .. ")")
         return nil, "not_audio"
     end
     return key .. ".m4a", nil
@@ -1477,7 +1536,7 @@ local function sc_resolve(game_name, key, exclude_set, dl_base, full_name)
                 file, dl_err = download_hls(dl_base, c.hls_api)
             end
             if file then return { file = file, title = c.title }, nil end
-            if dl_err then logger:warn("sc download failed: " .. tostring(dl_err)) end
+            if dl_err then logger:error("sc download failed: " .. tostring(dl_err)) end
         end
     end
     return nil, "sc_no_good_match"
@@ -1514,7 +1573,7 @@ local function search_name_for(key, game_name)
         app_names[key] = { name = name, ts = os.time() }
     else
         app_names[key] = { ts = os.time() }
-        logger:warn("english name lookup failed for " .. tostring(key) .. ": " .. tostring(err))
+        logger:info("english name lookup failed for " .. tostring(key) .. ": " .. tostring(err))
     end
     save_app_names()
     return name or game_name
@@ -1559,7 +1618,7 @@ local function run_io(name, fn)
   local ok, res = pcall(fn)
   io_busy = false
   if not ok then
-    logger:warn(name .. " failed: " .. tostring(res))
+    logger:error(name .. " failed: " .. tostring(res))
     return json.encode({ ok = false, error = "internal_error" })
   end
   return res
@@ -1671,7 +1730,6 @@ if not rerolling then
 end
 local fb = try_fallback()
 if fb then return fb end
-logger:warn("no theme audio for " .. tostring(game_name) .. " (khinsider: " .. tostring(kh_err) .. ", soundcloud: " .. tostring(sc_err) .. ")")
 return json.encode({ ok = false, error = err_code })
             end
         end
@@ -1687,7 +1745,7 @@ return json.encode({ ok = false, error = err_code })
     resolve_busy = false
     collectgarbage("collect")
     collectgarbage("collect")
-    if not ok then logger:warn("resolve_theme crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("resolve_theme crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -1811,12 +1869,20 @@ local function sync_custom_backup()
     pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
     local s = safe_encode(custom)
     if s then write_file_atomic(CUSTOM_BACKUP_FILE, s) end
+    local settings_data = safe_encode(settings)
+    if settings_data then write_file_atomic(join(CUSTOM_BACKUP_DIR, "settings.json"), settings_data) end
     for _, entry in pairs(custom) do
         if type(entry) == "table" and entry.file then
             local src = join(AUDIO_DIR, entry.file)
             local dst = join(CUSTOM_BACKUP_DIR, entry.file)
             if fs.exists and fs.exists(src) and not fs.exists(dst) then copy_file(src, dst) end
         end
+    end
+    local fallback_file = settings.fallback_file
+    if type(fallback_file) == "string" and fallback_file ~= "" then
+        local src = join(AUDIO_DIR, fallback_file)
+        local dst = join(CUSTOM_BACKUP_DIR, fallback_file)
+        if fs.exists and fs.exists(src) and not fs.exists(dst) then copy_file(src, dst) end
     end
 end
 
@@ -1874,22 +1940,47 @@ local function store_custom(app_id, game_name, filename, title, data, ext_hint, 
     if #bytes < 1024 then return json.encode({ ok = false, error = "file_too_small" }) end
     if #bytes > 50 * 1024 * 1024 then return json.encode({ ok = false, error = "file_too_large" }) end
     pcall(fs.create_directories, AUDIO_DIR)
-    local fname = "custom_" .. key .. "." .. ext
-    for e in pairs(CUSTOM_EXTS) do pcall(fs.remove, join(AUDIO_DIR, "custom_" .. key .. "." .. e)) end
-    if not write_file(join(AUDIO_DIR, fname), bytes) then return json.encode({ ok = false, error = "write_failed" }) end
+    pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
+    local fname = "custom_" .. key .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999)) .. "." .. ext
+    local audio_path = join(AUDIO_DIR, fname)
+    local backup_path = join(CUSTOM_BACKUP_DIR, fname)
+    local temp_path = audio_path .. ".tmp"
+    if not write_file(temp_path, bytes) then return json.encode({ ok = false, error = "write_failed" }) end
+    if not os.rename(temp_path, audio_path) then
+        pcall(os.remove, temp_path)
+        return json.encode({ ok = false, error = "write_failed" })
+    end
+    if not copy_file(audio_path, backup_path) then
+        pcall(os.remove, audio_path)
+        return json.encode({ ok = false, error = "write_failed" })
+    end
     local clean_title = sanitize_text((tostring(resolved_title or ""):gsub("%.[%w]+$", "")))
     if clean_title == "" then clean_title = "Custom track" end
     resolved_name = sanitize_text(resolved_name or "")
     local ts = os.time()
+    local previous = custom[key]
+    custom[key] = { file = fname, title = clean_title, name = resolved_name or "", ts = ts }
+    if not save_custom() then
+        custom[key] = previous
+        pcall(os.remove, audio_path)
+        pcall(os.remove, backup_path)
+        return json.encode({ ok = false, error = "write_failed" })
+    end
     for _, e in ipairs(AUDIO_EXTS) do
         pcall(fs.remove, join(AUDIO_DIR, key .. "." .. e))
         pcall(fs.remove, join(AUDIO_DIR, key .. "_b." .. e))
     end
     cache[key] = nil
     save_cache()
-    custom[key] = { file = fname, title = clean_title, name = resolved_name or "", ts = ts }
-    save_custom()
     sync_custom_backup()
+    if previous and type(previous.file) == "string" and previous.file ~= fname then
+        pcall(os.remove, join(AUDIO_DIR, previous.file))
+        pcall(os.remove, join(CUSTOM_BACKUP_DIR, previous.file))
+    end
+    for e in pairs(CUSTOM_EXTS) do
+        pcall(os.remove, join(AUDIO_DIR, "custom_" .. key .. "." .. e))
+        pcall(os.remove, join(CUSTOM_BACKUP_DIR, "custom_" .. key .. "." .. e))
+    end
     custom_list_cache = nil
     local url = LOOPBACK_BASE .. fname .. "?v=" .. tostring(ts)
     return json.encode({ ok = true, url = url })
@@ -1940,7 +2031,7 @@ function set_custom_music_finish(app_id, ext, title_b64, name_b64)
     end)
     collectgarbage("collect")
     collectgarbage("collect")
-    if not ok then logger:warn("set_custom_music_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("set_custom_music_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -1951,23 +2042,29 @@ end
 function clear_custom_music(app_id)
     local ok, result = pcall(function()
         local key = tostring(app_id)
+        local previous = custom[key]
+        custom[key] = nil
+        if not save_custom() then
+            custom[key] = previous
+            return json.encode({ ok = false, error = "write_failed" })
+        end
         if fs and fs.remove then
+            if previous and type(previous.file) == "string" then
+                pcall(fs.remove, join(AUDIO_DIR, previous.file))
+                pcall(fs.remove, join(CUSTOM_BACKUP_DIR, previous.file))
+            end
             for e in pairs(CUSTOM_EXTS) do
                 pcall(fs.remove, join(AUDIO_DIR, "custom_" .. key .. "." .. e))
                 pcall(fs.remove, join(CUSTOM_BACKUP_DIR, "custom_" .. key .. "." .. e))
             end
         end
-        custom[key] = nil
-        save_custom()
         sync_custom_backup()
         custom_list_cache = nil
         return json.encode({ ok = true })
     end)
-    if not ok then logger:warn("clear_custom_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_custom_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
-
-local FALLBACK_FILE = "fallback.mp3"
 
 ---@ffi
 ---Start a chunked default-song upload.
@@ -1994,8 +2091,9 @@ end
 ---@ffi
 ---Finish the default-song upload and store it.
 ---@param title_b64 string base64 track title
----@return string JSON { ok, title }
-function set_fallback_finish(title_b64)
+---@param ext_hint string audio file extension
+---@return string JSON { ok, title, file }
+function set_fallback_finish(title_b64, ext_hint)
     local ok, result = pcall(function()
         local s = get_session(upload_sessions, "__fallback__")
         if not s then return json.encode({ ok = false, error = "no_session" }) end
@@ -2004,21 +2102,51 @@ function set_fallback_finish(title_b64)
         local bytes = base64_decode(data)
         if #bytes < 1024 then return json.encode({ ok = false, error = "file_too_small" }) end
         if #bytes > 50 * 1024 * 1024 then return json.encode({ ok = false, error = "file_too_large" }) end
+        local ext = CUSTOM_EXTS[tostring(ext_hint or ""):lower()]
+        if not ext then return json.encode({ ok = false, error = "unsupported_format" }) end
         pcall(fs.create_directories, AUDIO_DIR)
-        if not write_file(join(AUDIO_DIR, FALLBACK_FILE), bytes) then return json.encode({ ok = false, error = "write_failed" }) end
         pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
-        copy_file(join(AUDIO_DIR, FALLBACK_FILE), join(CUSTOM_BACKUP_DIR, FALLBACK_FILE))
+        local suffix = tostring(os.time())
+        local file = "fallback_" .. suffix .. "." .. ext
+        local index = 1
+        while fs.exists(join(AUDIO_DIR, file)) or fs.exists(join(CUSTOM_BACKUP_DIR, file)) do
+            file = "fallback_" .. suffix .. "_" .. tostring(index) .. "." .. ext
+            index = index + 1
+        end
+        local audio_path = join(AUDIO_DIR, file)
+        local backup_path = join(CUSTOM_BACKUP_DIR, file)
+        if not write_file(audio_path, bytes) then return json.encode({ ok = false, error = "write_failed" }) end
+        if not copy_file(audio_path, backup_path) then
+            pcall(fs.remove, audio_path)
+            pcall(fs.remove, backup_path)
+            return json.encode({ ok = false, error = "backup_failed" })
+        end
         local title = sanitize_text(base64_decode(tostring(title_b64 or "")))
         if title == "" then title = "Default song" end
-        settings.fallback_file = FALLBACK_FILE
+        local old_file = settings.fallback_file
+        local old_title = settings.fallback_title
+        local old_ts = settings.fallback_ts
+        settings.fallback_file = file
         settings.fallback_title = title
         settings.fallback_ts = os.time()
-        save_settings()
-        return json.encode({ ok = true, title = title })
+        local encoded = safe_encode(settings)
+        if not encoded or not write_file_atomic(CONFIG_FILE, encoded) then
+            settings.fallback_file = old_file
+            settings.fallback_title = old_title
+            settings.fallback_ts = old_ts
+            pcall(fs.remove, audio_path)
+            pcall(fs.remove, backup_path)
+            return json.encode({ ok = false, error = "write_failed" })
+        end
+        if type(old_file) == "string" and old_file ~= "" and old_file ~= file then
+            pcall(fs.remove, join(AUDIO_DIR, old_file))
+            pcall(fs.remove, join(CUSTOM_BACKUP_DIR, old_file))
+        end
+        return json.encode({ ok = true, title = title, file = file })
     end)
     collectgarbage("collect")
     collectgarbage("collect")
-    if not ok then logger:warn("set_fallback_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("set_fallback_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2027,17 +2155,26 @@ end
 ---@return string JSON { ok }
 function clear_fallback_music()
     local ok, result = pcall(function()
-        if fs and fs.remove then
-            pcall(fs.remove, join(AUDIO_DIR, FALLBACK_FILE))
-            pcall(fs.remove, join(CUSTOM_BACKUP_DIR, FALLBACK_FILE))
-        end
+        local old_file = settings.fallback_file
+        local old_title = settings.fallback_title
+        local old_ts = settings.fallback_ts
         settings.fallback_file = ""
         settings.fallback_title = ""
         settings.fallback_ts = 0
-        save_settings()
+        local encoded = safe_encode(settings)
+        if not encoded or not write_file_atomic(CONFIG_FILE, encoded) then
+            settings.fallback_file = old_file
+            settings.fallback_title = old_title
+            settings.fallback_ts = old_ts
+            return json.encode({ ok = false, error = "write_failed" })
+        end
+        if fs and fs.remove and type(old_file) == "string" and old_file ~= "" then
+            pcall(fs.remove, join(AUDIO_DIR, old_file))
+            pcall(fs.remove, join(CUSTOM_BACKUP_DIR, old_file))
+        end
         return json.encode({ ok = true })
     end)
-    if not ok then logger:warn("clear_fallback_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_fallback_music crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2087,6 +2224,13 @@ function export_collection()
     return run_io("export_collection", function()
         if not fs then return json.encode({ ok = false, error = "fs_unsupported" }) end
         pcall(fs.create_directories, CUSTOM_BACKUP_DIR)
+        sync_custom_backup()
+        if not fs.exists or not fs.exists(join(CUSTOM_BACKUP_DIR, "settings.json")) then
+            return json.encode({ ok = false, error = "settings_backup_failed" })
+        end
+        if type(settings.fallback_file) == "string" and settings.fallback_file ~= "" and not fs.exists(join(CUSTOM_BACKUP_DIR, settings.fallback_file)) then
+            return json.encode({ ok = false, error = "fallback_backup_failed" })
+        end
         local files = {}
         for _, f in ipairs(collection_files()) do
             if f.name ~= COLLECTION_NAME then files[#files + 1] = f end
@@ -2145,6 +2289,28 @@ local function restore_collection_from(path)
     fin:close()
     pcall(function()
         load_state()
+        local imported_settings = safe_decode(read_file(join(CUSTOM_BACKUP_DIR, "settings.json")))
+        if type(imported_settings) == "table" then
+            imported_settings = merge_defaults(scrub_state(imported_settings), DEFAULT_SETTINGS)
+            local fallback_file = imported_settings.fallback_file
+            if type(fallback_file) == "string" and fallback_file ~= "" then
+                local ext = fallback_file:match("%.([%w]+)$")
+                local backup_path = join(CUSTOM_BACKUP_DIR, fallback_file)
+                local audio_path = join(AUDIO_DIR, fallback_file)
+                local safe_file = not fallback_file:find("/", 1, true) and not fallback_file:find("\\", 1, true) and not fallback_file:match("%.%.")
+                if not safe_file or not ext or not CUSTOM_EXTS[ext:lower()] or not fs.exists or not fs.exists(backup_path) then
+                    imported_settings.fallback_file = settings.fallback_file
+                    imported_settings.fallback_title = settings.fallback_title
+                    imported_settings.fallback_ts = settings.fallback_ts
+                elseif not fs.exists(audio_path) and not copy_file(backup_path, audio_path) then
+                    imported_settings.fallback_file = settings.fallback_file
+                    imported_settings.fallback_title = settings.fallback_title
+                    imported_settings.fallback_ts = settings.fallback_ts
+                end
+            end
+            local encoded = safe_encode(imported_settings)
+            if encoded and write_file_atomic_preserve(CONFIG_FILE, encoded) then settings = imported_settings end
+        end
         restore_custom_backup()
         custom_list_cache = nil
     end)
@@ -2188,7 +2354,7 @@ function import_data_finish()
         return restore_collection_from(tmp)
     end)
     collectgarbage("collect")
-    if not ok then logger:warn("import_data_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("import_data_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2266,7 +2432,7 @@ end
         save_cache()
         return json.encode({ ok = true, removed = removed })
     end)
-    if not ok then logger:warn("clear_audio_cache crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_audio_cache crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2310,7 +2476,7 @@ end
         save_cache()
         return json.encode({ ok = true, bytes = freed })
     end)
-    if not ok then logger:warn("clear_cache_for crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
+    if not ok then logger:error("clear_cache_for crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
     return result
 end
 
@@ -2349,28 +2515,28 @@ local function run_boot()
     local prev_boot = tonumber(read_file(BOOT_MARKER) or "") or 0
     if prev_boot >= 1 then
         pcall(os.remove, RESOLVE_MARKER)
-        pcall(function() logger:warn("previous boot did not finish (attempt " .. prev_boot .. ")") end)
+        pcall(function() logger:error("previous boot did not finish (attempt " .. prev_boot .. ")") end)
     end
     write_file(BOOT_MARKER, tostring(prev_boot + 1))
     load_state()
     pcall(restore_custom_backup)
     local ok_sweep, removed = pcall(sweep_orphans)
     if ok_sweep and (tonumber(removed) or 0) > 0 then
-        pcall(function() logger:warn("removed " .. tostring(removed) .. " orphaned track file(s)") end)
+        pcall(function() logger:info("removed " .. tostring(removed) .. " orphaned track file(s)") end)
     end
     local prev = read_file(RESOLVE_MARKER)
     if prev and prev ~= "" then
         cache[prev] = nil
         save_cache()
         pcall(os.remove, RESOLVE_MARKER)
-        pcall(function() logger:warn("cleared cache after previous crash for app " .. prev) end)
+        pcall(function() logger:info("cleared stale cache for app " .. prev) end)
     end
     pcall(os.remove, BOOT_MARKER)
 end
 
 local function on_load()
     local ok, err = pcall(run_boot)
-    if not ok then pcall(function() logger:warn("boot failed: " .. tostring(err)) end) end
+    if not ok then pcall(function() logger:error("boot failed: " .. tostring(err)) end) end
     pcall(millennium.ready)
     pcall(cleanup_legacy_worker)
 end

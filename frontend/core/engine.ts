@@ -291,7 +291,6 @@ async function resolveAndPlay(
   if (first.threw) warn('backend error', first.error);
   const resp = first.resp;
   if (!resp?.ok || !resp.url) {
-    warn('no audio for', name, resp?.error);
     return failure;
   }
   onResolved?.(!!resp.cached);
@@ -342,7 +341,7 @@ async function runReroll(): Promise<void> {
       currentUrl = url;
       pendingConfirmAppId = confirmModeOn() ? appId : null;
       setPlaybackMode('ready');
-      if (!cached) void refreshCacheInfo();
+      if (!cached && pendingConfirmAppId == null) void refreshCacheInfo();
     } else {
       if (currentUrl) await playUrl(currentUrl, mySeq, getSeq);
       if (mySeq === activeSeq) setPlaybackMode('ready');
@@ -373,10 +372,15 @@ export function acceptCurrent(): void {
   pendingConfirmAppId = null;
   setPlaybackMode('off');
   bumpCacheList();
+  void refreshCacheInfo();
 }
 
 export function getPendingConfirmAppId(): number | null {
   return pendingConfirmAppId;
+}
+
+export function getVisibleCacheCount(count: number): number {
+  return Math.max(0, count - (pendingConfirmAppId == null ? 0 : 1));
 }
 
 let libWindowOpen = false;
@@ -470,7 +474,7 @@ export async function refreshCacheInfo() {
   try {
     const raw = await getCacheInfo();
     const info = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (info?.ok) setGlobalCacheInfo({ count: info.count, bytes: info.bytes });
+    if (info?.ok) setGlobalCacheInfo({ count: getVisibleCacheCount(info.count), bytes: info.bytes });
     bumpCacheList();
   } catch (e) {
     warn('refreshCacheInfo failed', e);
@@ -557,7 +561,7 @@ async function playForApp(appId: number) {
       if (!state.settings.manual_search) setPlaybackMode('off');
       else if (cached) setPlaybackMode('off');
       else setPlaybackMode('ready');
-      if (!cached && !custom) void refreshCacheInfo();
+      if (!cached && !custom && pendingConfirmAppId == null) void refreshCacheInfo();
     } else {
       setPlaybackMode('off');
     }
@@ -601,6 +605,7 @@ const POLL_MS = 500;
 const NAV_DEBOUNCE_MS = 800;
 const BOOT_GRACE_MS = 6000;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let startupPollTimer: ReturnType<typeof setTimeout> | null = null;
 let navDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastDetectedAppId: number | null = null;
 let bootObserveUntil = 0;
@@ -635,7 +640,50 @@ export function startPolling() {
   if (pollTimer) return;
   bootObserveUntil = Date.now() + BOOT_GRACE_MS;
   pollTimer = setInterval(pollOnce, POLL_MS);
-  setTimeout(pollOnce, 100);
+  startupPollTimer = setTimeout(() => {
+    startupPollTimer = null;
+    pollOnce();
+  }, 100);
+}
+
+export function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  if (startupPollTimer) {
+    clearTimeout(startupPollTimer);
+    startupPollTimer = null;
+  }
+  if (navDebounceTimer) {
+    clearTimeout(navDebounceTimer);
+    navDebounceTimer = null;
+  }
+  if (rerollDebounceTimer) {
+    clearTimeout(rerollDebounceTimer);
+    rerollDebounceTimer = null;
+  }
+  ++activeSeq;
+  discardPending();
+  clearFade();
+  if (audioEl) {
+    audioEl.onplay = null;
+    audioEl.onpause = null;
+    audioEl.onerror = null;
+    audioEl.pause();
+    audioEl.removeAttribute('src');
+    audioEl.load();
+    audioEl.remove();
+    audioEl = null;
+  }
+  currentAppId = null;
+  currentGameName = null;
+  currentTitle = null;
+  currentUrl = null;
+  rerollExclude = [];
+  limitStopping = false;
+  pausedByBlur = false;
+  setPlaybackMode('off');
 }
 
 let launchHook: { unregister?: () => void } | null = null;
