@@ -254,7 +254,7 @@ function NowPlayingTab(): React.JSX.Element {
   );
 }
 
-function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.Element {
+export function SettingsTab({ onUiRefresh, embedded = false }: { onUiRefresh: () => void; embedded?: boolean }): React.JSX.Element {
   const [percent, setPercent] = useState(Math.round(state.settings.volume * 100));
   const [loop, setLoop] = useState(state.settings.loop);
   const [maxSec, setMaxSec] = useState(state.settings.max_seconds);
@@ -451,7 +451,7 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '16px', overflowY: 'auto', flex: 1, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '16px', ...(embedded ? {} : { overflowY: 'auto' as const, flex: 1, minHeight: 0 }) }}>
       <SliderField label={t("Music volume")} description={percent > 0 ? t('Background theme music volume.') : t('Theme music is muted.')} value={percent} min={0} max={100} step={1} showValue editableValue valueSuffix="%" onChange={onSlider} />
       <SliderField label={t("Fade duration")} description={fadeSec > 0 ? t('Music fades in and out over {sec}s when switching or leaving games.', { sec: fadeSec }) : t('Music switches instantly with no fade.')} value={fadeSec} min={0} max={5} step={0.5} showValue valueSuffix="s" onChange={onFade} />
       <SliderField label={t("Song length limit")} description={maxSec > 0 ? (loop ? t('The song restarts after {len}.', { len: formatLimit(maxSec) }) : t('The song stops after {len}.', { len: formatLimit(maxSec) })) : t('The full song plays.')} value={maxSec} min={0} max={300} step={5} showValue editableValue valueSuffix="s" onChange={onLimit} />
