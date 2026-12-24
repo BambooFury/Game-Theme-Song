@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, DialogHeader, Field, TextField } from 'millennium';
+import { LuTrash2 } from 'react-icons/lu';
 import { warn } from '../core/log';
 import { base64ToUtf8 } from '../core/base64';
 import { clearAudioCache, clearCacheFor, getCacheList } from '../core/api';
@@ -126,7 +127,7 @@ export const CacheModalContent: React.FC = () => {
           {items !== null && items.length > 0 && visible.length === 0 && <DialogBodyText>{t('No tracks match “{query}”.', { query })}</DialogBodyText>}
           {visible.map((item) => <CacheRow key={item.appid} item={item} busy={busyId === item.appid} onDelete={onDelete} />)}
         </div>
-        {(items?.length ?? 0) > 0 && <DialogButton disabled={clearingAll} onClick={() => void onClearAll()}>{clearingAll ? t('Clearing…') : t('Clear all downloaded music')}</DialogButton>}
+        {(items?.length ?? 0) > 0 && <DialogButton disabled={clearingAll} onClick={() => void onClearAll()}><span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><LuTrash2 size={15} strokeWidth={1.8} />{clearingAll ? t('Clearing…') : t('Clear all downloaded music')}</span></DialogButton>}
       </DialogBody>
     </div>
   );
