@@ -163,9 +163,22 @@ function NowPlayingTab(): React.JSX.Element {
         </DialogHeader>
       )}
       {!hasGame ? (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', flex: 1, padding: '24px', textAlign: 'center' }}>
-          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--main-text-color, #ffffff)' }}>{t('No game open')}</div>
-          <div style={{ fontSize: '13px', lineHeight: 1.6, color: 'var(--secondary-text-color, rgba(255,255,255,0.5))', maxWidth: '320px' }}>{t('Open a game page in your library to hear its theme music here.')}</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, padding: '24px' }}>
+          <div style={{
+            width: '100%',
+            maxWidth: '420px',
+            boxSizing: 'border-box',
+            padding: '28px 32px',
+            borderRadius: '16px',
+            background: 'linear-gradient(145deg, rgba(255,255,255,0.045), rgba(255,255,255,0.018))',
+            border: '1px solid rgba(255,255,255,0.075)',
+            boxShadow: '0 12px 36px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.035)',
+            textAlign: 'center',
+          }}>
+            <div style={{ width: '32px', height: '2px', borderRadius: '2px', background: 'rgba(255,255,255,0.24)', margin: '0 auto 20px' }} />
+            <div style={{ fontSize: '18px', fontWeight: 650, letterSpacing: '0.1px', color: 'var(--main-text-color, #ffffff)' }}>{t('No game open')}</div>
+            <div style={{ fontSize: '13px', lineHeight: 1.65, color: 'var(--secondary-text-color, rgba(255,255,255,0.58))', maxWidth: '320px', margin: '10px auto 0' }}>{t('Open a game page in your library to hear its theme music here.')}</div>
+          </div>
         </div>
       ) : searching ? (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', flex: 1, padding: '40px 0' }}>
