@@ -1,5 +1,39 @@
 # Changelog
 
+## [2.5.0](https://github.com/BambooFury/Game-Theme-Song/compare/v2.4.2...v2.5.0) (2026-12-24)
+
+
+### Features
+
+* add Steam URL for music popup ([432ddb5](https://github.com/BambooFury/Game-Theme-Song/commit/432ddb53946fcc09adb17566518af9b6d98bf89d))
+* show plugin settings in Millennium ([646bbb4](https://github.com/BambooFury/Game-Theme-Song/commit/646bbb45558b3cee6d1cf51e957b1002225d447e))
+
+
+### Bug Fixes
+
+* check track removal responses ([35b00f0](https://github.com/BambooFury/Game-Theme-Song/commit/35b00f0883e9fe4cd82ecb541dd074cdfb925cd9))
+* clean up music button listener ([28c53cb](https://github.com/BambooFury/Game-Theme-Song/commit/28c53cbf6be342025c37cf4d902ed0b2eb88b21c))
+* count tracks after confirmation ([2dab4cd](https://github.com/BambooFury/Game-Theme-Song/commit/2dab4cd37de1a22444c767506ef173854079da92))
+* include settings in collection backup ([e081d02](https://github.com/BambooFury/Game-Theme-Song/commit/e081d02bbfaca828057ee75a4adb09b0511d9086))
+* label fallback delete button ([3a7491b](https://github.com/BambooFury/Game-Theme-Song/commit/3a7491b747178d7c23502857c261ada43523a53b))
+* log cache recovery as info ([33dc917](https://github.com/BambooFury/Game-Theme-Song/commit/33dc91784ff8b96065a5ba5b801376c799c9458d))
+* preserve custom track on failed replacement ([6760ab2](https://github.com/BambooFury/Game-Theme-Song/commit/6760ab2d9a74d99954562909f2811c4b645f06bc))
+* preserve fallback audio format ([878d177](https://github.com/BambooFury/Game-Theme-Song/commit/878d177085c2266bc31adb87c6586467c5622773))
+* preserve valid unicode surrogate pairs ([4539925](https://github.com/BambooFury/Game-Theme-Song/commit/453992539edf70dac39e1e2c7aa9dd694691e9b0))
+* register Steam open URL section ([4e23060](https://github.com/BambooFury/Game-Theme-Song/commit/4e23060c616fbb0360a1bbd79068fb52f825de28))
+* stop playback engine on plugin unload ([077bede](https://github.com/BambooFury/Game-Theme-Song/commit/077bedececb9d0e2744013072a3f3d11b0f90a25))
+
+
+### Documentation
+
+* update README ([4433e65](https://github.com/BambooFury/Game-Theme-Song/commit/4433e651258bbe8d322cd5aa8d2563248db32ae8))
+
+
+### Maintenance
+
+* quiet no-match audio logs ([a6a661e](https://github.com/BambooFury/Game-Theme-Song/commit/a6a661ead1d290939db6474958285ef0cd2b04d1))
+* remove plugin warning logs ([2b2659b](https://github.com/BambooFury/Game-Theme-Song/commit/2b2659b3f912e9167d07a29e0cd1ad05a6c34cac))
+
 ## [2.4.2](https://github.com/BambooFury/Game-Theme-Song/compare/v2.4.1...v2.4.2) (2026-12-19)
 
 
