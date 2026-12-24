@@ -2529,7 +2529,7 @@ local function run_boot()
         cache[prev] = nil
         save_cache()
         pcall(os.remove, RESOLVE_MARKER)
-        pcall(function() logger:error("cleared cache after previous crash for app " .. prev) end)
+        pcall(function() logger:info("cleared stale cache for app " .. prev) end)
     end
     pcall(os.remove, BOOT_MARKER)
 end
