@@ -22,6 +22,7 @@ const SettingsContent: React.FC = () => (
 export default definePlugin(() => {
 	void loadSettingsOnce();
 	void loadIgnoredOnce();
+	const steamUrlRegistration = (window as any).SteamClient?.URL?.RegisterForRunSteamURL?.('open/gamethemesong', () => openManagerPopup('main'));
 	routerHook.addGlobalComponent('GTSManagerWindows', ManagerWindows);
 	startPolling();
 	registerLaunchStop();
@@ -32,6 +33,7 @@ export default definePlugin(() => {
 		icon: <></>,
 		content: <SettingsContent />,
 		onDismount() {
+			steamUrlRegistration?.unregister?.();
 			routerHook.removeGlobalComponent('GTSManagerWindows');
 			unregisterLaunchStop();
 			stopFocusWatch();
