@@ -1,6 +1,6 @@
 import React from 'react';
 import { definePlugin, routerHook, ButtonItem } from 'millennium';
-import { loadSettingsOnce, startPolling, registerLaunchStop, unregisterLaunchStop, loadIgnoredOnce, startFocusWatch, stopFocusWatch } from './core/engine';
+import { loadSettingsOnce, startPolling, stopPolling, registerLaunchStop, unregisterLaunchStop, loadIgnoredOnce, startFocusWatch, stopFocusWatch } from './core/engine';
 import { ManagerWindows } from './core/ManagerWindows';
 import { setupMusicButtonFallback, removeMusicButtonFallback } from './core/LinuxButton';
 import { openManagerPopup } from './settings/managerPopups';
@@ -37,6 +37,7 @@ export default definePlugin(() => {
 			routerHook.removeGlobalComponent('GTSManagerWindows');
 			unregisterLaunchStop();
 			stopFocusWatch();
+			stopPolling();
 			removeMusicButtonFallback();
 		},
 	};

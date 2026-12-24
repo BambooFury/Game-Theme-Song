@@ -601,6 +601,7 @@ const POLL_MS = 500;
 const NAV_DEBOUNCE_MS = 800;
 const BOOT_GRACE_MS = 6000;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let startupPollTimer: ReturnType<typeof setTimeout> | null = null;
 let navDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastDetectedAppId: number | null = null;
 let bootObserveUntil = 0;
@@ -635,7 +636,50 @@ export function startPolling() {
   if (pollTimer) return;
   bootObserveUntil = Date.now() + BOOT_GRACE_MS;
   pollTimer = setInterval(pollOnce, POLL_MS);
-  setTimeout(pollOnce, 100);
+  startupPollTimer = setTimeout(() => {
+    startupPollTimer = null;
+    pollOnce();
+  }, 100);
+}
+
+export function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  if (startupPollTimer) {
+    clearTimeout(startupPollTimer);
+    startupPollTimer = null;
+  }
+  if (navDebounceTimer) {
+    clearTimeout(navDebounceTimer);
+    navDebounceTimer = null;
+  }
+  if (rerollDebounceTimer) {
+    clearTimeout(rerollDebounceTimer);
+    rerollDebounceTimer = null;
+  }
+  ++activeSeq;
+  discardPending();
+  clearFade();
+  if (audioEl) {
+    audioEl.onplay = null;
+    audioEl.onpause = null;
+    audioEl.onerror = null;
+    audioEl.pause();
+    audioEl.removeAttribute('src');
+    audioEl.load();
+    audioEl.remove();
+    audioEl = null;
+  }
+  currentAppId = null;
+  currentGameName = null;
+  currentTitle = null;
+  currentUrl = null;
+  rerollExclude = [];
+  limitStopping = false;
+  pausedByBlur = false;
+  setPlaybackMode('off');
 }
 
 let launchHook: { unregister?: () => void } | null = null;
