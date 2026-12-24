@@ -341,7 +341,7 @@ async function runReroll(): Promise<void> {
       currentUrl = url;
       pendingConfirmAppId = confirmModeOn() ? appId : null;
       setPlaybackMode('ready');
-      if (!cached) void refreshCacheInfo();
+      if (!cached && pendingConfirmAppId == null) void refreshCacheInfo();
     } else {
       if (currentUrl) await playUrl(currentUrl, mySeq, getSeq);
       if (mySeq === activeSeq) setPlaybackMode('ready');
@@ -372,10 +372,15 @@ export function acceptCurrent(): void {
   pendingConfirmAppId = null;
   setPlaybackMode('off');
   bumpCacheList();
+  void refreshCacheInfo();
 }
 
 export function getPendingConfirmAppId(): number | null {
   return pendingConfirmAppId;
+}
+
+export function getVisibleCacheCount(count: number): number {
+  return Math.max(0, count - (pendingConfirmAppId == null ? 0 : 1));
 }
 
 let libWindowOpen = false;
@@ -469,7 +474,7 @@ export async function refreshCacheInfo() {
   try {
     const raw = await getCacheInfo();
     const info = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (info?.ok) setGlobalCacheInfo({ count: info.count, bytes: info.bytes });
+    if (info?.ok) setGlobalCacheInfo({ count: getVisibleCacheCount(info.count), bytes: info.bytes });
     bumpCacheList();
   } catch (e) {
     warn('refreshCacheInfo failed', e);
@@ -556,7 +561,7 @@ async function playForApp(appId: number) {
       if (!state.settings.manual_search) setPlaybackMode('off');
       else if (cached) setPlaybackMode('off');
       else setPlaybackMode('ready');
-      if (!cached && !custom) void refreshCacheInfo();
+      if (!cached && !custom && pendingConfirmAppId == null) void refreshCacheInfo();
     } else {
       setPlaybackMode('off');
     }

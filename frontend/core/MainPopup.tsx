@@ -9,7 +9,7 @@ import { ACCEPT_EXTS, MAX_UPLOAD_BYTES, uploadCustomMusic, uploadFallbackMusic, 
 import {
   state, getAudioEl, setGlobalCustomCount, setGlobalCacheInfo, getCustomCount, subscribeCustomCount,
   subscribeCacheInfo, subscribeContext, getContext, subscribePlayback, isPlaying, reapplyForApp,
-  rerollCurrent, acceptCurrent, stopAudio, getPendingConfirmAppId,
+  rerollCurrent, acceptCurrent, stopAudio, getPendingConfirmAppId, getVisibleCacheCount,
 } from './engine';
 import { LibraryModalContent } from '../settings/LibraryModal';
 import { CacheModalContent } from '../settings/CacheModal';
@@ -534,7 +534,7 @@ export const MainPopupContent: React.FC = () => {
       try {
         const raw = await getCacheInfo();
         const info = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        if (info?.ok) setGlobalCacheInfo({ count: info.count, bytes: info.bytes });
+        if (info?.ok) setGlobalCacheInfo({ count: getVisibleCacheCount(info.count), bytes: info.bytes });
       } catch (e) { warn('getCacheInfo failed', e); }
       try {
         const raw = await getCustomList();
