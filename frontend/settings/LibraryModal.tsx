@@ -170,7 +170,12 @@ export const LibraryModalContent: React.FC<LibraryModalProps> = ({ onChanged }) 
     setBusyId(app.appid);
     setError(null);
     try {
-      await clearCustomMusic(app.appid);
+      const raw = await clearCustomMusic(app.appid);
+      const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!response?.ok) {
+        setError(t('Could not remove the custom track.'));
+        return;
+      }
       const next = { ...customMapRef.current };
       delete next[String(app.appid)];
       updateCustomMap(next);

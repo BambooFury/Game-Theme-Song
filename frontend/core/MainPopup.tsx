@@ -354,6 +354,8 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
   };
 
   const onFallbackClear = async () => {
+    setSavingFallback(true);
+    setFallbackError(null);
     try {
       const raw = await clearFallbackMusic();
       const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -368,6 +370,9 @@ function SettingsTab({ onUiRefresh }: { onUiRefresh: () => void }): React.JSX.El
       setFallbackSet(false);
     } catch (e) {
       warn('clear fallback failed', e);
+      setFallbackError(t('Could not remove the default song.'));
+    } finally {
+      setSavingFallback(false);
     }
   };
 
