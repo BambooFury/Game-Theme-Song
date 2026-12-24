@@ -16,6 +16,7 @@ let dotClass = '';
 let active = false;
 let mainDoc: Document | null = null;
 let watchedBrowser: unknown = null;
+let stopWatchingRequests: (() => void) | null = null;
 let watchdog: ReturnType<typeof setInterval> | null = null;
 
 function resolveClasses() {
@@ -74,7 +75,7 @@ function injectButton(doc: Document): void {
 }
 
 function renderApp(): void {
-  if (!mainDoc) return;
+  if (!active || !mainDoc) return;
   try {
     injectButton(mainDoc);
   } catch {}
@@ -102,16 +103,29 @@ function watchRequests(): void {
     }
     if (watchedBrowser === browser) return;
     watchedBrowser = browser;
-    browser.on('finished-request', () => {
-      if (mwbm.m_lastLocation?.pathname?.startsWith('/library/app/')) renderApp();
-    });
+    const handler = () => {
+      if (active && mwbm.m_lastLocation?.pathname?.startsWith('/library/app/')) renderApp();
+    };
+    const subscription = browser.on('finished-request', handler);
+    stopWatchingRequests = typeof subscription === 'function'
+      ? subscription
+      : () => {
+          if (typeof browser.off === 'function') browser.off('finished-request', handler);
+          else if (typeof browser.removeListener === 'function') browser.removeListener('finished-request', handler);
+        };
   };
   trySetup();
 }
 
 function setupMainWindow(popup: any): void {
+  if (!active) return;
   const doc = popup?.m_popup?.document as Document | undefined;
   if (!doc?.body) return;
+  if (mainDoc === doc) return;
+  if (watchdog) { clearInterval(watchdog); watchdog = null; }
+  stopWatchingRequests?.();
+  stopWatchingRequests = null;
+  watchedBrowser = null;
   mainDoc = doc;
   boot();
   watchRequests();
@@ -147,6 +161,8 @@ export function setupMusicButtonFallback(): void {
 export function removeMusicButtonFallback(): void {
   active = false;
   if (watchdog) { clearInterval(watchdog); watchdog = null; }
+  stopWatchingRequests?.();
+  stopWatchingRequests = null;
   watchedBrowser = null;
   mainDoc?.querySelector(`.${MUSIC_BTN_CLASS}`)?.remove();
   mainDoc = null;
