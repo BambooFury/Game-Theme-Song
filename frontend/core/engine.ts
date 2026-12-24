@@ -291,7 +291,6 @@ async function resolveAndPlay(
   if (first.threw) warn('backend error', first.error);
   const resp = first.resp;
   if (!resp?.ok || !resp.url) {
-    warn('no audio for', name, resp?.error);
     return failure;
   }
   onResolved?.(!!resp.cached);

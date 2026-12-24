@@ -1730,7 +1730,6 @@ if not rerolling then
 end
 local fb = try_fallback()
 if fb then return fb end
-logger:warn("no theme audio for " .. tostring(game_name) .. " (khinsider: " .. tostring(kh_err) .. ", soundcloud: " .. tostring(sc_err) .. ")")
 return json.encode({ ok = false, error = err_code })
             end
         end
