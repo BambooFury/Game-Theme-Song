@@ -2230,7 +2230,6 @@ local function collection_files()
     local metadata = {
         { name = "custom.json", path = CUSTOM_FILE },
         { name = "settings.json", path = CONFIG_FILE },
-        { name = "cache.json", path = CACHE_FILE },
     }
     for _, entry in ipairs(metadata) do
         if fs and fs.exists and fs.exists(entry.path) then
@@ -2250,9 +2249,6 @@ local function collection_files()
     for _, entry in pairs(custom) do
         if type(entry) == "table" then add_audio(entry.file) end
     end
-    for _, entry in pairs(cache) do
-        if type(entry) == "table" then add_audio(entry.file) end
-    end
     add_audio(settings.fallback_file)
     table.sort(files, function(a, b) return a.name < b.name end)
     return files
@@ -2265,7 +2261,8 @@ function export_collection()
     return run_io("export_collection", function()
         if not fs then return json.encode({ ok = false, error = "fs_unsupported" }) end
         sync_custom_backup()
-        if not fs.exists or not fs.exists(CONFIG_FILE) then
+        local settings_data = safe_encode(settings)
+        if not settings_data or not write_file_atomic_preserve(CONFIG_FILE, settings_data) then
             return json.encode({ ok = false, error = "settings_backup_failed" })
         end
         if type(settings.fallback_file) == "string" and settings.fallback_file ~= "" and not fs.exists(join(AUDIO_DIR, settings.fallback_file)) then
@@ -2280,7 +2277,9 @@ function export_collection()
         local out = io.open(out_path, "wb")
         if not out then return json.encode({ ok = false, error = "write_failed" }) end
         out:write("GTSC1" .. COLLECTION_NL)
-        out:write(json.encode({ files = files }) .. COLLECTION_NL)
+        local manifest = {}
+        for _, f in ipairs(files) do manifest[#manifest + 1] = { name = f.name, size = f.size } end
+        out:write(json.encode({ files = manifest }) .. COLLECTION_NL)
         for _, f in ipairs(files) do
             local fin = io.open(f.path, "rb")
             if fin then
