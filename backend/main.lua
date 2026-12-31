@@ -2332,53 +2332,129 @@ local function restore_collection_from(path)
     local header = fin:read("*l")
     local meta = safe_decode(header or "")
     if type(meta) ~= "table" or type(meta.files) ~= "table" then fin:close() return json.encode({ ok = false, error = "bad_format" }) end
+    local manifest = {}
+    local total_size = 0
+    for _, entry in ipairs(meta.files) do
+        local name = tostring(entry.name or "")
+        local size = tonumber(entry.size)
+        local ext = name:match("%.([%w]+)$")
+        local audio = ext and COLLECTION_AUDIO_EXTS[ext:lower()]
+        local metadata = name == "custom.json" or name == "settings.json" or name == "cache.json"
+        if name == "" or name:find("\\", 1, true) or name:find("/", 1, true) or name:match("%.%.") or (not audio and not metadata) or not size or size < 0 or size % 1 ~= 0 or manifest[name] then
+            fin:close()
+            return json.encode({ ok = false, error = "bad_format" })
+        end
+        manifest[name] = { size = size, audio = audio and true or false }
+        total_size = total_size + size
+        if total_size > 600 * 1024 * 1024 then fin:close() return json.encode({ ok = false, error = "file_too_large" }) end
+    end
+    if not manifest["custom.json"] or not manifest["settings.json"] then fin:close() return json.encode({ ok = false, error = "bad_format" }) end
+    local previous_files = {}
+    for _, entry in pairs(cache) do
+        if type(entry) == "table" and type(entry.file) == "string" then previous_files[entry.file] = true end
+    end
+    for _, entry in pairs(custom) do
+        if type(entry) == "table" and type(entry.file) == "string" then previous_files[entry.file] = true end
+    end
+    if type(settings.fallback_file) == "string" and settings.fallback_file ~= "" then previous_files[settings.fallback_file] = true end
+    local stage_dir = join(DATA_DIR, "collection-import-staging")
+    pcall(fs.create_directories, stage_dir)
     local restored = 0
     for _, f in ipairs(meta.files) do
         local name = tostring(f.name or "")
-        if name:find("\\", 1, true) or name:find("/", 1, true) or name:match("%.%.") then
-            -- skip unsafe names
-        else
-            local ext = name:match("%.([%w]+)$")
-            local audio = ext and COLLECTION_AUDIO_EXTS[ext:lower()]
-            local metadata_path = name == "custom.json" and CUSTOM_FILE or name == "settings.json" and CONFIG_FILE or name == "cache.json" and CACHE_FILE or nil
-            local dst = audio and join(AUDIO_DIR, name) or metadata_path
-            local fout = dst and io.open(dst, "wb") or nil
-            if fout then
-                local remaining = tonumber(f.size) or 0
-                while remaining > 0 do
-                    local chunk = fin:read(math.min(remaining, 262144))
-                    if not chunk then break end
-                    fout:write(chunk)
-                    remaining = remaining - #chunk
-                end
-                fout:close()
-                restored = restored + 1
+        local item = manifest[name]
+        local fout = io.open(join(stage_dir, name), "wb")
+        if not fout then fin:close() return json.encode({ ok = false, error = "write_failed" }) end
+        local remaining = item.size
+        while remaining > 0 do
+            local chunk = fin:read(math.min(remaining, 262144))
+            if not chunk then fout:close() fin:close() return json.encode({ ok = false, error = "bad_format" }) end
+            fout:write(chunk)
+            remaining = remaining - #chunk
+        end
+        fout:close()
+        restored = restored + 1
+    end
+    fin:close()
+    local imported_custom = safe_decode(read_file(join(stage_dir, "custom.json")))
+    local imported_cache = manifest["cache.json"] and safe_decode(read_file(join(stage_dir, "cache.json"))) or {}
+    local imported_settings = safe_decode(read_file(join(stage_dir, "settings.json")))
+    if type(imported_custom) ~= "table" or type(imported_cache) ~= "table" or type(imported_settings) ~= "table" then
+        return json.encode({ ok = false, error = "bad_format" })
+    end
+    local function references_are_valid(entries)
+        for _, entry in pairs(entries) do
+            if type(entry) == "table" and type(entry.file) == "string" and entry.file ~= "" then
+                local item = manifest[entry.file]
+                if not item or not item.audio then return false end
+            end
+        end
+        return true
+    end
+    if not references_are_valid(imported_custom) or not references_are_valid(imported_cache) then
+        return json.encode({ ok = false, error = "bad_format" })
+    end
+    if type(imported_settings.fallback_file) == "string" and imported_settings.fallback_file ~= "" then
+        local item = manifest[imported_settings.fallback_file]
+        if not item or not item.audio then return json.encode({ ok = false, error = "bad_format" }) end
+    end
+    local clean_custom = scrub_state(imported_custom)
+    local clean_cache = scrub_state(imported_cache)
+    local clean_settings = merge_defaults(scrub_state(imported_settings), DEFAULT_SETTINGS)
+    local kept = {}
+    for _, entry in pairs(clean_cache) do
+        if type(entry) == "table" and type(entry.file) == "string" then kept[entry.file] = true end
+    end
+    for _, entry in pairs(clean_custom) do
+        if type(entry) == "table" and type(entry.file) == "string" then kept[entry.file] = true end
+    end
+    if type(clean_settings.fallback_file) == "string" and clean_settings.fallback_file ~= "" then kept[clean_settings.fallback_file] = true end
+    for name, item in pairs(manifest) do
+        if item.audio and not copy_file(join(stage_dir, name), join(AUDIO_DIR, name)) then return json.encode({ ok = false, error = "write_failed" }) end
+    end
+    local custom_data = safe_encode(clean_custom)
+    local cache_data = safe_encode(clean_cache)
+    local settings_data = safe_encode(clean_settings)
+    if not custom_data or not write_file_atomic_preserve(CUSTOM_FILE, custom_data) or not cache_data or not write_file_atomic_preserve(CACHE_FILE, cache_data) or not settings_data or not write_file_atomic_preserve(CONFIG_FILE, settings_data) then
+        return json.encode({ ok = false, error = "write_failed" })
+    end
+    custom = clean_custom
+    cache = clean_cache
+    settings = clean_settings
+    for name in pairs(previous_files) do
+        if not kept[name] then pcall(fs.remove, join(AUDIO_DIR, name)) end
+    end
+    local entries = fs and fs.list and fs.list(AUDIO_DIR) or {}
+    if type(entries) == "table" then
+        for _, entry in ipairs(entries) do
+            local name = tostring(entry.name or "")
+            if entry.is_file and not kept[name] and (name:match("^%d+%.%w+$") or name:match("^%d+_b%.%w+$") or name:match("^custom_%d+[%._]") or name:match("^fallback_%d+[%._]")) then
+                pcall(fs.remove, join(AUDIO_DIR, name))
             end
         end
     end
-    fin:close()
-    pcall(function()
-        load_state()
-        local imported_settings = safe_decode(read_file(CONFIG_FILE))
-        if type(imported_settings) == "table" then
-            imported_settings = merge_defaults(scrub_state(imported_settings), DEFAULT_SETTINGS)
-            local fallback_file = imported_settings.fallback_file
-            if type(fallback_file) == "string" and fallback_file ~= "" then
-                local ext = fallback_file:match("%.([%w]+)$")
-                local audio_path = join(AUDIO_DIR, fallback_file)
-                local safe_file = not fallback_file:find("/", 1, true) and not fallback_file:find("\\", 1, true) and not fallback_file:match("%.%.")
-                if not safe_file or not ext or not CUSTOM_EXTS[ext:lower()] or not fs.exists or not fs.exists(audio_path) then
-                    imported_settings.fallback_file = settings.fallback_file
-                    imported_settings.fallback_title = settings.fallback_title
-                    imported_settings.fallback_ts = settings.fallback_ts
+    if fs and fs.list and fs.remove and fs.exists and fs.exists(LEGACY_CUSTOM_DIR) then
+        local legacy_entries = fs.list(LEGACY_CUSTOM_DIR)
+        if type(legacy_entries) == "table" then
+            for _, entry in ipairs(legacy_entries) do
+                local name = tostring(entry.name or "")
+                if entry.is_file and (name == "custom.json" or name == "settings.json" or name == LEGACY_COLLECTION_NAME or name:match("^custom_%d+[%._]") or name:match("^fallback_%d+[%._]")) then
+                    pcall(fs.remove, join(LEGACY_CUSTOM_DIR, name))
                 end
             end
-            local encoded = safe_encode(imported_settings)
-            if encoded and write_file_atomic_preserve(CONFIG_FILE, encoded) then settings = imported_settings end
         end
-        restore_custom_backup()
-        custom_list_cache = nil
-    end)
+        pcall(os.remove, LEGACY_CUSTOM_DIR)
+    end
+    if fs and fs.list and fs.remove then
+        local stage_entries = fs.list(stage_dir)
+        if type(stage_entries) == "table" then
+            for _, entry in ipairs(stage_entries) do
+                pcall(fs.remove, join(stage_dir, tostring(entry.name or "")))
+            end
+        end
+        pcall(os.remove, stage_dir)
+    end
+    custom_list_cache = nil
     return json.encode({ ok = true, files = restored })
 end
 
@@ -2416,7 +2492,10 @@ function import_data_finish()
         if #data < 8 or data:sub(1, 5) ~= "GTSC1" then return json.encode({ ok = false, error = "bad_format" }) end
         local tmp = join(DATA_DIR, COLLECTION_NAME)
         if not write_file(tmp, data) then return json.encode({ ok = false, error = "write_failed" }) end
-        return restore_collection_from(tmp)
+        local response = restore_collection_from(tmp)
+        local parsed = safe_decode(response)
+        if type(parsed) == "table" and parsed.ok and fs and fs.remove then pcall(fs.remove, tmp) end
+        return response
     end)
     collectgarbage("collect")
     if not ok then logger:error("import_data_finish crashed: " .. tostring(result)); return json.encode({ ok = false, error = "internal_error" }) end
