@@ -2553,6 +2553,12 @@ function get_cache_info()
 end
 
 ---@ffi
+---@return string JSON { ok, path }
+function get_audio_directory()
+    return json.encode({ ok = true, path = AUDIO_DIR })
+end
+
+---@ffi
 ---Delete every downloaded theme track.
 ---@return string JSON { ok, removed }
 function clear_audio_cache()
