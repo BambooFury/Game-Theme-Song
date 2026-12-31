@@ -120,12 +120,13 @@ export const CacheModalContent: React.FC = () => {
     try {
       const raw = await getAudioDirectory();
       const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      const openDirectory = (window as any).SteamClient?.System?.OpenLocalDirectoryInSystemExplorer;
+      const system = (window as any).SteamClient?.System;
+      const openDirectory = system?.OpenLocalDirectoryInSystemExplorer;
       if (!response?.ok || !response.path || typeof openDirectory !== 'function') {
         setError(t('Could not open the music folder.'));
         return;
       }
-      openDirectory(response.path);
+      openDirectory.call(system, response.path);
     } catch (e) {
       warn('getAudioDirectory failed', e);
       setError(t('Could not open the music folder.'));
