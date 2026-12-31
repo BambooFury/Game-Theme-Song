@@ -1,7 +1,7 @@
 import { warn } from '../core/log';
 import { arrayBufferToBase64 } from '../core/base64';
 import { utf8ToBase64 } from '../core/base64';
-import { setCustomMusicBegin, setCustomMusicChunk, setCustomMusicFinish, setFallbackBegin, setFallbackChunk, setFallbackFinish, importDataBegin, importDataChunk, importDataFinish } from '../core/api';
+import { setCustomMusicBegin, setCustomMusicChunk, setCustomMusicFinish, setFallbackBegin, setFallbackChunk, setFallbackFinish, exportCollection, readExportChunk, clearExportFile, importDataBegin, importDataChunk, importDataFinish } from '../core/api';
 import type { LibApp, CustomMap } from '../core/types';
 
 
@@ -130,4 +130,41 @@ export async function importCollectionFile(file: File): Promise<{ ok: boolean; e
     if (!r?.ok) return r;
   }
   return parse(await importDataFinish());
+}
+
+export async function downloadCollectionFile(): Promise<{ ok: boolean; error?: string; files?: number }> {
+  type Response = { ok?: boolean; error?: string; path?: string; files?: number; bytes?: number; data?: string; next?: number };
+  const parse = (raw: unknown): Response => {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed ?? { ok: false, error: 'empty_response' };
+  };
+  const result = parse(await exportCollection());
+  if (!result.ok || !result.path) return { ok: false, error: result.error ?? 'export_failed' };
+  const total = Number(result.bytes ?? 0);
+  if (!Number.isFinite(total) || total <= 0) return { ok: false, error: 'empty_export' };
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  while (offset < total) {
+    const part = parse(await readExportChunk(offset, 512 * 1024));
+    const next = Number(part.next);
+    if (!part.ok || typeof part.data !== 'string' || !Number.isFinite(next) || next <= offset) {
+      return { ok: false, error: part.error ?? 'read_failed' };
+    }
+    const binary = atob(part.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    chunks.push(bytes);
+    offset = next;
+  }
+  const url = URL.createObjectURL(new Blob(chunks, { type: 'application/octet-stream' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'game-theme-song-collection.gtscollection';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void clearExportFile();
+  return { ok: true, files: result.files ?? 0 };
 }

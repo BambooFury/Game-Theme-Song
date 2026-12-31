@@ -3,9 +3,9 @@ import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, Dialog
 import { LuMusic2, LuSkipForward, LuCircleStop, LuCircleCheck, LuSettings2, LuLibraryBig, LuDownload, LuSearch, LuUpload, LuTrash2, LuFolderOpen } from 'react-icons/lu';
 import { warn } from './log';
 import { t, setLocalizationEnabled } from './i18n';
-import { getBackendSettings, setBackendSetting, getCacheInfo, getCustomList, clearFallbackMusic, exportCollection } from './api';
+import { getBackendSettings, setBackendSetting, getCacheInfo, getCustomList, clearFallbackMusic } from './api';
 import { readFileBase64 } from './base64';
-import { ACCEPT_EXTS, MAX_UPLOAD_BYTES, uploadCustomMusic, uploadFallbackMusic, importCollectionFile } from '../settings/library';
+import { ACCEPT_EXTS, MAX_UPLOAD_BYTES, uploadCustomMusic, uploadFallbackMusic, importCollectionFile, downloadCollectionFile } from '../settings/library';
 import {
   state, getAudioEl, setGlobalCustomCount, setGlobalCacheInfo, getCustomCount, subscribeCustomCount,
   subscribeCacheInfo, subscribeContext, getContext, subscribePlayback, isPlaying, reapplyForApp,
@@ -283,9 +283,8 @@ export function SettingsTab({ onUiRefresh, embedded = false }: { onUiRefresh: ()
   const onExportCollection = async () => {
     setCollectionBusy(true);
     try {
-      const parse = (raw: unknown) => (typeof raw === 'string' ? JSON.parse(raw) : raw) as { ok?: boolean; path?: string; files?: number; error?: string };
-      const r = parse(await exportCollection());
-      if (r?.ok) setCollectionInfo(t('Saved {files} files to {path}', { files: r.files ?? 0, path: r.path ?? '' }));
+      const r = await downloadCollectionFile();
+      if (r?.ok) setCollectionInfo(t('Saved {files} files to {path}', { files: r.files ?? 0, path: 'game-theme-song-collection.gtscollection' }));
       else if (r?.error === 'nothing_to_export') setCollectionInfo(t('Nothing to export yet.'));
       else setCollectionInfo(t('Export failed: {error}', { error: r?.error ?? 'unknown' }));
     } catch (e) {

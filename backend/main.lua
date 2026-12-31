@@ -2230,6 +2230,7 @@ local function collection_files()
     local metadata = {
         { name = "custom.json", path = CUSTOM_FILE },
         { name = "settings.json", path = CONFIG_FILE },
+        { name = "cache.json", path = CACHE_FILE },
     }
     for _, entry in ipairs(metadata) do
         if fs and fs.exists and fs.exists(entry.path) then
@@ -2247,6 +2248,9 @@ local function collection_files()
         end
     end
     for _, entry in pairs(custom) do
+        if type(entry) == "table" then add_audio(entry.file) end
+    end
+    for _, entry in pairs(cache) do
         if type(entry) == "table" then add_audio(entry.file) end
     end
     add_audio(settings.fallback_file)
@@ -2289,8 +2293,35 @@ function export_collection()
             end
         end
         out:close()
-        return json.encode({ ok = true, path = out_path, files = #files })
+        return json.encode({ ok = true, path = out_path, files = #files, bytes = file_size(out_path) })
     end)
+end
+
+---@ffi
+---@param offset number
+---@param length number
+---@return string JSON { ok, data, next, total, done }
+function read_export_chunk(offset, length)
+    local path = join(DATA_DIR, COLLECTION_NAME)
+    local total = file_size(path)
+    local start = math.max(0, tonumber(offset) or 0)
+    local size = math.min(512 * 1024, math.max(1, tonumber(length) or 512 * 1024))
+    if total <= 0 or start > total then return json.encode({ ok = false, error = "export_missing" }) end
+    local f = io.open(path, "rb")
+    if not f then return json.encode({ ok = false, error = "read_failed" }) end
+    f:seek("set", start)
+    local data = f:read(size) or ""
+    f:close()
+    if #data == 0 and start < total then return json.encode({ ok = false, error = "read_failed" }) end
+    return json.encode({ ok = true, data = base64_encode(data), next = start + #data, total = total, done = start + #data >= total })
+end
+
+---@ffi
+---@return string JSON { ok }
+function clear_export_file()
+    local path = join(DATA_DIR, COLLECTION_NAME)
+    if fs and fs.remove then pcall(fs.remove, path) else pcall(os.remove, path) end
+    return json.encode({ ok = true })
 end
 
 local function restore_collection_from(path)
@@ -2309,9 +2340,9 @@ local function restore_collection_from(path)
         else
             local ext = name:match("%.([%w]+)$")
             local audio = ext and COLLECTION_AUDIO_EXTS[ext:lower()]
-            local metadata_path = name == "custom.json" and CUSTOM_FILE or CONFIG_FILE
+            local metadata_path = name == "custom.json" and CUSTOM_FILE or name == "settings.json" and CONFIG_FILE or name == "cache.json" and CACHE_FILE or nil
             local dst = audio and join(AUDIO_DIR, name) or metadata_path
-            local fout = io.open(dst, "wb")
+            local fout = dst and io.open(dst, "wb") or nil
             if fout then
                 local remaining = tonumber(f.size) or 0
                 while remaining > 0 do
