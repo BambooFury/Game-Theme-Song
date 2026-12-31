@@ -136,12 +136,6 @@ export const CacheModalContent: React.FC = () => {
       <DialogHeader>{t('Downloaded music')}</DialogHeader>
       <DialogBody>
         <DialogBodyText>{items?.length ? t('{tracks} tracks · {size} on disk', { tracks: items.length, size: bytesToMegabytes(totalBytes) }) : t('Nothing downloaded yet.')}</DialogBodyText>
-        <DialogButtonSecondary disabled={openingFolder} onClick={() => void onOpenFolder()}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <svg className="SVGIcon_Button" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M10 4H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H12l-2-2Zm11 4v10H3V6h6.17l2 2H21Z" /></svg>
-            {openingFolder ? t('Opening folder…') : t('Open music folder')}
-          </span>
-        </DialogButtonSecondary>
         {(items?.length ?? 0) > 0 && <TextField label={t("Search tracks")} value={query} onChange={(event) => setQuery(event.target.value)} />}
         {error && <DialogBodyText>{error}</DialogBodyText>}
         <div style={LIST_SCROLL}>
@@ -151,6 +145,12 @@ export const CacheModalContent: React.FC = () => {
           {visible.map((item) => <CacheRow key={item.appid} item={item} busy={busyId === item.appid} onDelete={onDelete} />)}
         </div>
         {(items?.length ?? 0) > 0 && <DialogButton disabled={clearingAll} onClick={() => void onClearAll()}><span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><LuTrash2 size={15} strokeWidth={1.8} />{clearingAll ? t('Clearing…') : t('Clear all downloaded music')}</span></DialogButton>}
+        <DialogButtonSecondary disabled={openingFolder} onClick={() => void onOpenFolder()} style={{ marginTop: '8px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <svg className="SVGIcon_Button" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M10 4H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H12l-2-2Zm11 4v10H3V6h6.17l2 2H21Z" /></svg>
+            {openingFolder ? t('Opening folder…') : t('Open music folder')}
+          </span>
+        </DialogButtonSecondary>
       </DialogBody>
     </div>
   );

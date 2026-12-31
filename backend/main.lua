@@ -2556,9 +2556,30 @@ end
 ---@return string JSON { ok }
 function open_audio_directory()
     if SEP ~= "\\" then return json.encode({ ok = false, error = "unsupported_platform" }) end
-    local path = AUDIO_DIR:gsub('"', "")
-    local ok, result, code = pcall(os.execute, 'start "" explorer.exe "' .. path .. '"')
-    local opened = ok and (result == true or result == 0 or code == 0)
+    local ffi_ok, ffi = pcall(require, "ffi")
+    if not ffi_ok then return json.encode({ ok = false, error = "ffi_unavailable" }) end
+    pcall(ffi.cdef, [[
+        typedef void* gts_hwnd;
+        typedef void* gts_hinstance;
+        typedef const wchar_t* gts_lpcwstr;
+        gts_hinstance ShellExecuteW(gts_hwnd, gts_lpcwstr, gts_lpcwstr, gts_lpcwstr, gts_lpcwstr, int);
+        int MultiByteToWideChar(unsigned int, unsigned long, const char*, int, wchar_t*, int);
+    ]])
+    local shell_ok, shell32 = pcall(ffi.load, "shell32")
+    local kernel_ok, kernel32 = pcall(ffi.load, "kernel32")
+    if not shell_ok or not kernel_ok then return json.encode({ ok = false, error = "windows_api_unavailable" }) end
+    local function to_wide(value)
+        local length = kernel32.MultiByteToWideChar(65001, 0, value, -1, nil, 0)
+        if length <= 0 then return nil end
+        local buffer = ffi.new("wchar_t[?]", length)
+        if kernel32.MultiByteToWideChar(65001, 0, value, -1, buffer, length) <= 0 then return nil end
+        return buffer
+    end
+    local verb = to_wide("open")
+    local path = to_wide(AUDIO_DIR)
+    if not verb or not path then return json.encode({ ok = false, error = "path_conversion_failed" }) end
+    local result = shell32.ShellExecuteW(nil, verb, path, nil, nil, 1)
+    local opened = tonumber(ffi.cast("intptr_t", result)) > 32
     return json.encode({ ok = opened })
 end
 
