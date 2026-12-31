@@ -3,7 +3,7 @@ import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, Dialog
 import { LuTrash2 } from 'react-icons/lu';
 import { warn } from '../core/log';
 import { base64ToUtf8 } from '../core/base64';
-import { clearAudioCache, clearCacheFor, getAudioDirectory, getCacheList } from '../core/api';
+import { clearAudioCache, clearCacheFor, getCacheList, openAudioDirectory } from '../core/api';
 import { forgetCurrent, getCurrentAppId, getPendingConfirmAppId, setGlobalCacheInfo, subscribeCacheList } from '../core/engine';
 import type { CacheItem } from '../core/types';
 import { getLibraryApps } from './library';
@@ -118,15 +118,12 @@ export const CacheModalContent: React.FC = () => {
   const onOpenFolder = useCallback(async () => {
     setOpeningFolder(true);
     try {
-      const raw = await getAudioDirectory();
+      const raw = await openAudioDirectory();
       const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      const system = (window as any).SteamClient?.System;
-      const openDirectory = system?.OpenLocalDirectoryInSystemExplorer;
-      if (!response?.ok || !response.path || typeof openDirectory !== 'function') {
+      if (!response?.ok) {
         setError(t('Could not open the music folder.'));
         return;
       }
-      openDirectory.call(system, response.path);
     } catch (e) {
       warn('getAudioDirectory failed', e);
       setError(t('Could not open the music folder.'));

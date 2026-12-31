@@ -2553,9 +2553,13 @@ function get_cache_info()
 end
 
 ---@ffi
----@return string JSON { ok, path }
-function get_audio_directory()
-    return json.encode({ ok = true, path = AUDIO_DIR })
+---@return string JSON { ok }
+function open_audio_directory()
+    if SEP ~= "\\" then return json.encode({ ok = false, error = "unsupported_platform" }) end
+    local path = AUDIO_DIR:gsub('"', "")
+    local ok, result, code = pcall(os.execute, 'start "" explorer.exe "' .. path .. '"')
+    local opened = ok and (result == true or result == 0 or code == 0)
+    return json.encode({ ok = opened })
 end
 
 ---@ffi
