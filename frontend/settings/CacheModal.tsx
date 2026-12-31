@@ -3,7 +3,7 @@ import { DialogBody, DialogBodyText, DialogButton, DialogButtonSecondary, Dialog
 import { LuTrash2 } from 'react-icons/lu';
 import { warn } from '../core/log';
 import { base64ToUtf8 } from '../core/base64';
-import { clearAudioCache, clearCacheFor, getCacheList } from '../core/api';
+import { clearAudioCache, clearCacheFor, getCacheList, openAudioDirectory } from '../core/api';
 import { forgetCurrent, getCurrentAppId, getPendingConfirmAppId, setGlobalCacheInfo, subscribeCacheList } from '../core/engine';
 import type { CacheItem } from '../core/types';
 import { getLibraryApps } from './library';
@@ -27,6 +27,7 @@ export const CacheModalContent: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [cacheListVersion, setCacheListVersion] = useState(0);
+  const [openingFolder, setOpeningFolder] = useState(false);
 
   const broadcast = (list: CacheItem[]) => setGlobalCacheInfo({ count: list.length, bytes: list.reduce((total, item) => total + item.bytes, 0) });
 
@@ -114,6 +115,22 @@ export const CacheModalContent: React.FC = () => {
   }, [items, query]);
 
   const totalBytes = (items ?? []).reduce((total, item) => total + item.bytes, 0);
+  const onOpenFolder = useCallback(async () => {
+    setOpeningFolder(true);
+    try {
+      const raw = await openAudioDirectory();
+      const response = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!response?.ok) {
+        setError(t('Could not open the music folder.'));
+        return;
+      }
+    } catch (e) {
+      warn('getAudioDirectory failed', e);
+      setError(t('Could not open the music folder.'));
+    } finally {
+      setOpeningFolder(false);
+    }
+  }, []);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, padding: '16px' }}>
       <DialogHeader>{t('Downloaded music')}</DialogHeader>
@@ -128,6 +145,12 @@ export const CacheModalContent: React.FC = () => {
           {visible.map((item) => <CacheRow key={item.appid} item={item} busy={busyId === item.appid} onDelete={onDelete} />)}
         </div>
         {(items?.length ?? 0) > 0 && <DialogButton disabled={clearingAll} onClick={() => void onClearAll()}><span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><LuTrash2 size={15} strokeWidth={1.8} />{clearingAll ? t('Clearing…') : t('Clear all downloaded music')}</span></DialogButton>}
+        <DialogButtonSecondary disabled={openingFolder} onClick={() => void onOpenFolder()} style={{ marginTop: '8px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <svg className="SVGIcon_Button" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M10 4H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H12l-2-2Zm11 4v10H3V6h6.17l2 2H21Z" /></svg>
+            {openingFolder ? t('Opening folder…') : t('Open music folder')}
+          </span>
+        </DialogButtonSecondary>
       </DialogBody>
     </div>
   );
